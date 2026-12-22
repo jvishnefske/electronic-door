@@ -111,7 +111,7 @@ uint8_t Reader::poll(uint8_t uid[], uint8_t* len)
     }
   }
   //TODO: detect if reader is still functioning correctly; if not, reset
-  for (byte i = 0; i <8; i++)
+  for (byte i = 0; i < UID_BUFFER_SIZE; i++)
     uid[i] = 0;  // Buffer to store the returned UID
 
   #if defined(READER_PN532)
@@ -119,11 +119,11 @@ uint8_t Reader::poll(uint8_t uid[], uint8_t* len)
   uint8_t success = nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, len, 50);
   if (success)
   {
-    if (len == 4)  {
+    if (*len == 4)  {
       // We probably have a Mifare Classic card ...
     }
 
-    else if (len == 7)  {
+    else if (*len == 7)  {
       // Mifare Ultralight
     }
     LOG_DEBUG(F("Successfully read card serial\r\n"));

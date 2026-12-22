@@ -1,15 +1,16 @@
 #ifndef UTILS_H
 #define UTILS_H
 
+#include "platform.h"
 #include "definitions.h"
 
 //#define LOG_LVL 4
 
-#define LOG_ERROR(t)
-#define LOG_WARNING(t)
-#define LOG_INFO(t)
-#define LOG_DEBUG(t)
-#define LOG_DUMP(t)
+#define LOG_ERROR(t)    ((void)0)
+#define LOG_WARNING(t)  ((void)0)
+#define LOG_INFO(t)     ((void)0)
+#define LOG_DEBUG(t)    ((void)0)
+#define LOG_DUMP(t)     ((void)0)
 
 #if LOG_LVL > 0
   #undef LOG_ERROR
@@ -32,6 +33,7 @@
 #endif
 #endif
 
+#ifdef __AVR__
 //from Adafruit
 inline int freeRam ()
 {
@@ -39,10 +41,11 @@ inline int freeRam ()
   int v;
   return (int) &v - (__brkval == 0 ? (int) &__heap_start : (int) __brkval);
 }
+#endif
 
 //copy contents of array1 to array 2
-inline void arrayCopy (uint8_t* array1, uint8_t* array2, uint8_t length, uint8_t offset=0)  {
-  for (int i = 0; i < length; i++)  {
+inline void arrayCopy (const uint8_t* array1, uint8_t* array2, uint8_t length, uint8_t offset=0)  {
+  for (uint8_t i = 0; i < length; i++)  {
     array2[i] = array1[i + offset];
   }
 }

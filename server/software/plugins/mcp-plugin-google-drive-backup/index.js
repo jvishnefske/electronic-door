@@ -14,7 +14,7 @@ function buildAuthClient(callback){
 		var redirectURI = 'https://security.makeict.org/api/plugins/' + encodeURIComponent(module.exports.name) + '/handler';
 		//var oauth2Client = new google.auth.OAuth2(settings['Client ID'], settings['Client secret'], redirectURI);
 		var clientID = '545192077100-hqt86p6t8hl1aedchgvb134h8kmlcc84.apps.googleusercontent.com';
-		var clientSecret = 'ai5vuMf8IAXCf54btyiwepoj';
+		var clientSecret = 'REDACTED';
 		var oauth2Client = new google.auth.OAuth2(clientID, clientSecret, redirectURI);
 		if(settings['token']){
 			oauth2Client.setCredentials(JSON.parse(settings['token']));

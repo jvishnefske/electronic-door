@@ -5,6 +5,7 @@
 #include "definitions.h"
 #include "utils.h"
 #include "packetqueue.h"
+#include "framing.h"
 #include "rs485.h"
 #include <SoftwareSerial.h>  //DEBUG
 
@@ -27,11 +28,6 @@
 #define F_ACK           0xAA
 #define F_NAK           0xAB
 
-// Reserved Addresses
-#define ADDR_MASTER     0x00
-#define ADDR_BROADCAST  0xFF
-#define ADDR_CLIENT_DEFAULT 0xFE
-
 // Other Settings
 #define HEARTBEAT_TIMEOUT 60000
 
@@ -43,7 +39,7 @@ class SuperSerial
     void SetAddress(byte addr);
     void SetDebugPort(SoftwareSerial*);
     int QueueLength();
-    void QueueMessage(byte, byte*, byte);
+    void QueueMessage(byte, const byte*, byte);
     bool NewMessage();
     bool DataQueued();
     void Update();
@@ -54,6 +50,7 @@ class SuperSerial
     bool dataQueued;
 
     //Message/Packet Buffers
+    FrameDecoder decoder;
     Packet receivedPacket;
     Packet queuedPacket;
     Packet responsePacket;
@@ -69,6 +66,7 @@ class SuperSerial
     SoftwareSerial* debugPort;
     bool GetPacket();
     void SendPacket(Packet*);
+    bool HandlePacket();
     void SendControl(byte function, byte transactionID);
     void SendACK(byte transID);
 };

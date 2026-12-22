@@ -4,6 +4,9 @@
 #include <Arduino.h>
 #include "definitions.h"
 #include "utils.h"
+
+// ISO 14443A UIDs are 4, 7 or 10 bytes; poll() needs room for the longest.
+#define UID_BUFFER_SIZE 10
 #include <SoftwareSerial.h>
 
 #include <SPI.h>

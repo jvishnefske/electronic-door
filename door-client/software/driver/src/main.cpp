@@ -24,6 +24,7 @@
 #include "config.h"
 #include "superserial.h"
 #include "utils.h"
+#include "messages.h"
 
 /*-----( Declare Constants and Pin Numbers )-----*/
 
@@ -71,6 +72,7 @@ uint8_t* nfc_poll();
 void CheckReader();
 void CheckInputs();
 void ProcessMessage();
+void watchdogSetup(void);
 
 SoftwareSerial dbgPort(6,7);
 SoftwareSerial* debugPort = &dbgPort;
@@ -172,6 +174,8 @@ void loop(void) {
       #endif
       CheckInputs();
     }
+    // Each state also runs the work of the states below it.
+    __attribute__((fallthrough));
 
     case S_WAIT_SEND:
     {
@@ -188,6 +192,7 @@ void loop(void) {
         break;
       }
     }
+    __attribute__((fallthrough));
 
     case S_UNADDRESSED:
     {
@@ -196,6 +201,7 @@ void loop(void) {
         state = S_READY;
       }
     }
+    __attribute__((fallthrough));
 
     case S_NO_SERVER:
     {
@@ -213,6 +219,7 @@ void loop(void) {
         ProcessMessage();
       }
     }
+    __attribute__((fallthrough));
 
     case S_INITIALIZING:
     {
@@ -227,8 +234,9 @@ void CheckReader()  {
   LOG_DUMP(F("Checking NFC Reader\r\n"));
   //check for NFC card
   static uint8_t lastuid[7] = {0};
-  uint8_t uid[7] = {0};
-  uint8_t id_length;
+  // poll() clears and may fill UID_BUFFER_SIZE bytes; only 7 are sent.
+  uint8_t uid[UID_BUFFER_SIZE] = {0};
+  uint8_t id_length = 0;
   bool sameID = true;
   static uint8_t readFailures = 0;
 
@@ -289,34 +297,45 @@ void ProcessMessage()  {
   switch(msg.function)
   {
     case F_HEARTBEAT:
+      // Only resets lastHeartBeat (above). This case used to fall through
+      // into F_SET_CONFIG and apply stale payload bytes as configuration.
       LOG_INFO(F("Heartbeat Ping\r\n"));
+      break;
 
     case F_SET_CONFIG:
       LOG_INFO(F("Set Config:"));
+      if (msg.length == 0)  {
+        LOG_INFO(F("Missing configuration identifier\r\n"));
+        break;
+      }
       switch(msg.payload[0])
       {
         case 0x00:
-        LOG_INFO(F("Address:"));
-        LOG_INFO(msg.payload[1]);
-        LOG_INFO(F("\r\n"));
-        conf.SetAddress(msg.payload[1]);
-        conf.SaveCurrentConfig();
-        superSerial.SetAddress(msg.payload[1]);
-        break;
+        {
+          uint8_t newAddress;
+          if (!ParseAddress(msg, 1, &newAddress))  {
+            LOG_INFO(F("Invalid address\r\n"));
+            break;
+          }
+          LOG_INFO(F("Address:"));
+          LOG_INFO(newAddress);
+          LOG_INFO(F("\r\n"));
+          conf.SetAddress(newAddress);
+          conf.SaveCurrentConfig();
+          superSerial.SetAddress(newAddress);
+          break;
+        }
 
         case 0x01:
         {
           LOG_INFO(F("Start Tune\r\n"));
-          uint8_t tune_length = (msg.length-1)/2;
-          struct tune temp = {.length = tune_length};
-          for(uint8_t i = 0; i < tune_length; i++)  {
-            temp.notes[i] = msg.payload[i+1];
-            temp.durations[i] = msg.payload[i+1 + tune_length];
+          struct tune temp;
+          if (ParseTune(msg, 1, &temp))  {
+            conf.SetStartTune(temp);
+            conf.SaveCurrentConfig();
           }
-          conf.SetStartTune(temp);
-          conf.SaveCurrentConfig();
+          break;
         }
-        break;
 
         case 0x0A:
         case 0x0B:
@@ -324,16 +343,16 @@ void ProcessMessage()  {
         case 0x0D:
         case 0x0E:
         {
-          struct lightMode newMode =  {msg.payload[1],
-                                      COLOR(msg.payload[2],msg.payload[3],msg.payload[4]),
-                                      COLOR(msg.payload[5],msg.payload[6],msg.payload[7]),
-                                     (msg.payload[8]<<8) + msg.payload[9], (msg.payload[10]<<8)+msg.payload[11]};
-
+          struct lightMode newMode;
+          if (!ParseLightMode(msg, 1, &newMode))  {
+            LOG_INFO(F("Light pattern too short\r\n"));
+            break;
+          }
           if (msg.payload[0] == 0x0A)  {
             LOG_INFO(F("Default Light Pattern\r\n"));
             conf.SetDefaultLightSequence(newMode);
           }
-          if (msg.payload[0] == 0x0B)  {
+          else if (msg.payload[0] == 0x0B)  {
             LOG_INFO(F("Wait Light Pattern\r\n"));
             conf.SetWaitLightSequence(newMode);
           }
@@ -345,7 +364,7 @@ void ProcessMessage()  {
             LOG_INFO(F("Unlock Light Pattern\r\n"));
             conf.SetUnlockLightSequence(newMode);
           }
-          else if (msg.payload[0] == 0x0E)  {
+          else  {
             LOG_INFO(F("Deny Light Pattern\r\n"));
             conf.SetDenyLightSequence(newMode);
           }
@@ -365,18 +384,25 @@ void ProcessMessage()  {
       break;
 
     case F_UNLOCK_DOOR:
+    {
       LOG_INFO(F("Unlock Door\r\n"));
+      uint16_t seconds;
+      if (!ParseUnlockSeconds(msg, &seconds))  {
+        LOG_INFO(F("Unlock without duration ignored\r\n"));
+        break;
+      }
       if (doorState)  {
         LOG_DEBUG(F("Unlocking for "));
-        LOG_DEBUG((msg.payload[0] << 8) + msg.payload[1]);
+        LOG_DEBUG(seconds);
         LOG_DEBUG(F(" seconds.\r\n"));
-        doorLatch.Unlock(((msg.payload[0] << 8) + msg.payload[1]));
+        doorLatch.Unlock(seconds);
       }
       else  {
         LOG_DEBUG(F("Door Open, so not unlatching\r\n"));
       }
       statusRing.SetMode(conf.GetUnlockLightSequence());
       break;
+    }
 
     case F_LOCK_DOOR:
       LOG_INFO(F("Lock Door\r\n"));
@@ -386,31 +412,27 @@ void ProcessMessage()  {
     case F_PLAY_TUNE:
     {
       LOG_INFO(F("Play Tune\r\n"));
-      byte tune_length = (msg.length)/2;
-      uint8_t userTune[tune_length];
-      uint8_t userTuneDurations[tune_length];
-      for(byte i = 0; i < tune_length; i++)  {
-        userTune[i] = msg.payload[i];
-        userTuneDurations[i] = msg.payload[i + tune_length];
+      struct tune userTune;
+      if (ParseTune(msg, 0, &userTune))  {
+        speaker.Play(userTune);
       }
-      speaker.Play(userTune, userTuneDurations, tune_length);
       break;
     }
     case F_SET_LIGHTS:
     {
       LOG_INFO(F("Set Lights\r\n"));
-      statusRing.SetMode(msg.payload[0],
-                          COLOR(msg.payload[1],msg.payload[2],msg.payload[3]),
-                          COLOR(msg.payload[4],msg.payload[5],msg.payload[6]),
-                         (msg.payload[7]<<8) + msg.payload[8], (msg.payload[9]<<8)+msg.payload[10]);
+      struct lightMode newMode;
+      if (ParseLightMode(msg, 0, &newMode))  {
+        statusRing.SetMode(newMode);
+      }
       break;
     }
     case F_SET_LCD:
     {
       LOG_INFO(F("Set LCD\r\n"));
-      char printString[msg.length + 1];
-      arrayCopy(msg.payload, (byte*) printString, msg.length);
-      printString[msg.length+1] = '\0';
+      // The old code wrote the terminator one byte past the end of a VLA.
+      char printString[MAX_PAYLOAD_SIZE + 1];
+      ParseLcdText(msg, printString, sizeof(printString));
       readout.Print(printString);
       break;
     }

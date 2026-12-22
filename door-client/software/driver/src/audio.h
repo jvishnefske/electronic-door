@@ -7,13 +7,9 @@
 #include "definitions.h"
 #include "utils.h"
 #include "notes.h"
+#include "messages.h"
 //#include <NewTone.h>
 
-struct tune  {
-  uint8_t length;
-  uint8_t notes[30];
-  uint8_t durations[30];
-};
 
 class Audio
 {
@@ -21,10 +17,11 @@ class Audio
     Audio(byte);
     void SetDebugPort(SoftwareSerial* dbgPort);
     void Play(struct tune newTune);
-    void Play(byte melody[], byte durations[], byte length);
+    void Play(const byte melody[], const byte durations[], byte length);
     void Update();
 
   private:
+    void StartNote();
     SoftwareSerial* debugPort;
     byte audioPin;
     boolean playing;

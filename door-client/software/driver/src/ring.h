@@ -7,6 +7,7 @@
   #include <avr/power.h>
 #endif
 #include "definitions.h"
+#include "messages.h"
 
 #define M_SAME   0
 #define M_SOLID  1
@@ -57,13 +58,6 @@ class Ring {
     byte tempIndex;
 };
 
-struct lightMode  {
-  uint8_t mode;
-  uint32_t color1;
-  uint32_t color2;
-  uint16_t period;
-  uint16_t duration;
-};
 
 
 #endif
