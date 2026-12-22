@@ -1,23 +1,23 @@
 #include "superserial.h"
-//#define DEBUG1
 
+// Retry settings (not yet configurable from the server).
+constexpr uint8_t RETRY_TIMEOUT_MS = 100;
+constexpr uint8_t MAX_RETRIES = 3;
 
-SuperSerial::SuperSerial (rs485* b, byte addr) {
+SuperSerial::SuperSerial (rs485* b, byte addr)
+  : newMessage(false),
+    dataQueued(false),
+    currentTransaction(0),
+    lastPacketSend(0),
+    retryTimeout(RETRY_TIMEOUT_MS),
+    maxRetries(MAX_RETRIES),
+    retryCount(0),
+    bus(b),
+    deviceAddress(addr),
+    debugPort(nullptr)  {
   LOG_DUMP(F("SuperSerial::SuperSerial()\r\n"));
-  this->bus = b;
-  this->deviceAddress = addr;
-  this->newMessage = false;
-  this->dataQueued = false;
-  this->debugPort = nullptr;
   this->responsePacket.SetDestAddr(ADDR_MASTER);
   this->responsePacket.SetSrcAddr(this->deviceAddress);
-  this->currentTransaction = 0;
-  this->retryCount = 0;
-  this->lastPacketSend = 0;
-
-  //TODO: make this configurable
-  this->retryTimeout = 100;
-  this->maxRetries = 3;
 }
 
 void SuperSerial::SetDebugPort(SoftwareSerial* port)  {
@@ -33,12 +33,12 @@ void SuperSerial::SetAddress(byte addr)  {
   this->responsePacket.SetSrcAddr(this->deviceAddress);
 }
 
-bool SuperSerial::NewMessage()  {
+bool SuperSerial::NewMessage() const  {
   LOG_DUMP(F("SuperSerial::NewMessage()\r\n"));
   return newMessage;
 }
 
-bool SuperSerial::DataQueued()  {
+bool SuperSerial::DataQueued() const  {
   LOG_DUMP(F("SuperSerial::DataQueued()\r\n"));
   return this->dataQueued;
 }
@@ -75,27 +75,27 @@ bool SuperSerial::GetPacket() {
   for (int i = this->bus->Available(); i > 0; i--)  {
     byte byteReceived = this->bus->Receive();    // Read received byte
     switch (this->decoder.Push(byteReceived, &this->receivedPacket))  {
-      case FRAME_OK:
+      case FrameStatus::Ok:
         if (this->HandlePacket())  {
           return true;
         }
         break;
-      case FRAME_DISCARDED:
+      case FrameStatus::Discarded:
         LOG_DEBUG(F("Start byte inside a frame; discarding partial frame\r\n"));
         break;
-      case FRAME_TOO_SHORT:
+      case FrameStatus::TooShort:
         LOG_DEBUG(F("Packet too short, discarding\r\n"));
         break;
-      case FRAME_BAD_LENGTH:
+      case FrameStatus::BadLength:
         LOG_ERROR(F("Received Packet of incorrect length\r\n"));
         break;
-      case FRAME_BAD_CRC:
+      case FrameStatus::BadCrc:
         LOG_ERROR(F("CRC does not match\r\n"));
         break;
-      case FRAME_OVERFLOW:
+      case FrameStatus::Overflow:
         LOG_ERROR(F("Serial receive buffer overflow!\r\n"));
         break;
-      case FRAME_PENDING:
+      case FrameStatus::Pending:
       default:
         break;
     }
@@ -174,7 +174,7 @@ void SuperSerial::SendPacket(Packet* p)  {
 
 inline void SuperSerial::SendControl(byte function, byte transID)  {
   LOG_DUMP(F("SuperSerial::SendACK()\r\n"));
-  responsePacket.SetMsg(function, NULL, 0);
+  responsePacket.SetMsg(function, nullptr, 0);
   responsePacket.SetTransID(transID);
   responsePacket.SetCRC(responsePacket.ComputeCRC());
 

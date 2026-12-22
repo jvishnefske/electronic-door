@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 # -*- coding: utf-8 -*-
 '''
 MakeICT/Bluebird Arthouse Electronic Door Entry
@@ -14,8 +14,32 @@ Authors:
 #	Note: transaction is started when the cursor is created, ended by db.commit|rollback
 #@TODO: Add debug logging
 
+import os
 import MySQLdb, MySQLdb.cursors
 from passlib.hash import sha512_crypt
+
+USER_LOOKUP_QUERIES = {
+	'id': '''SELECT * FROM users JOIN rfids ON users.userID = rfids.userID WHERE rfids.id = %s''',
+	'email': '''SELECT * FROM users WHERE email = %s''',
+	'userID': '''SELECT * FROM users WHERE userID = %s''',
+}
+USER_TAGS_QUERY = '''
+	SELECT tags.* FROM tags
+		JOIN userTags ON tags.tagID = userTags.tagID
+		JOIN users ON userTags.userID = users.userID
+	WHERE users.userID = %s
+	'''
+USER_KEYS_QUERY = '''SELECT * from rfids WHERE userID = %s'''
+SHOW_COLUMN_QUERIES = {
+	'users': '''SHOW COLUMNS FROM users WHERE Field = %s''',
+	'logs': '''SHOW COLUMNS FROM logs WHERE Field = %s''',
+}
+DELETE_USER_ROWS_QUERIES = {
+	'logs': '''DELETE FROM logs WHERE userID = %s''',
+	'rfids': '''DELETE FROM rfids WHERE userID = %s''',
+	'userTags': '''DELETE FROM userTags WHERE userID = %s''',
+	'users': '''DELETE FROM users WHERE userID = %s''',
+}
 
 class MySQLBackend(object):
 	def __init__(self, host, db, user, passwd):
@@ -72,7 +96,7 @@ class MySQLBackend(object):
 			VALUES
 				(UNIX_TIMESTAMP(), %s, %s, %s, %s)'''
 		if logType not in self.getValidLogTypes():
-			raise(ValueError('Not a valid logType'))
+			raise ValueError
 		cursor = self.db.cursor()
 		cursor.execute(sql, (logType, rfid, userID, message))
 		cursor.close()
@@ -81,31 +105,35 @@ class MySQLBackend(object):
 
 	def getLogs(self, filters=None):
 		'''
+		Retrieve log entries, optionally filtered.
+
+		Args:
+		  filters (dict, optional): column name -> value, comma-separated values, or list of values
+
+		Returns:
+		  [0, rows] on success, [1, None] if a filter names an unknown column, None on a database error
 		'''
-		sql = "SELECT * FROM logs"
 		columns = self.getColumnNames('logs')
-		if filters:
-			sql += " WHERE"
-			lastFilter = len(filters) - 1
-			for i, filter in enumerate(filters):
-				if filter not in columns:
-					return[1, None]
-				if ',' in filters[filter]:
-					filters[filter] = filters[filter].split(',')
-				if isinstance(filters[filter], list):
-					values = ["'{:}'".format(val) for val in filters[filter]]
-					values = ','.join(values)
-				else:
-					values = "'{:}'".format(filters[filter])
-				sql += " {:} IN ({:})".format(filter, values)
-				if i != lastFilter:
-					sql += " AND"
+		conditions = []
+		params = []
+		for column, wanted in (filters or {}).items():
+			if column not in columns:
+				return [1, None]
+			values = wanted.split(',') if isinstance(wanted, str) else list(wanted)
+			# the column name is one the database itself reported for the logs table
+			conditions.append('`' + column + '` IN (' + ','.join(['%s'] * len(values)) + ')')
+			params.extend(values)
+		sql = "SELECT * FROM logs"
+		if conditions:
+			sql += " WHERE " + " AND ".join(conditions)
 		cursor = self.db.cursor()
 		try:
-			data = cursor.fetchmany(cursor.execute(sql))
+			cursor.execute(sql, params)
+			data = cursor.fetchall()
 		except MySQLdb.OperationalError:
 			return None
-		cursor.close()
+		finally:
+			cursor.close()
 
 		return [0, data]
 
@@ -121,8 +149,8 @@ class MySQLBackend(object):
 			'''
 
 		cursor = self.db.cursor()
-		data = cursor.fetchmany(cursor.execute(sql))
-		data = [tag['tag'] for tag in data]
+		cursor.execute(sql)
+		data = [tag['tag'] for tag in cursor.fetchall()]
 		cursor.close()
 		self.db.commit()
 		return data
@@ -137,7 +165,6 @@ class MySQLBackend(object):
 		Returns:
 		  a list of the names of the columns in the table
 		'''
-		sql = "SHOW columns FROM {:}".format(table)
 		sql = 	'''
 			SELECT column_name
 			FROM information_schema.columns
@@ -145,8 +172,8 @@ class MySQLBackend(object):
 			AND table_name=%s
 			'''
 		cursor = self.db.cursor()
-		data = cursor.fetchmany(cursor.execute(sql, table))
-		data = [column['column_name'] for column in data]
+		cursor.execute(sql, (table,))
+		data = [column['column_name'] for column in cursor.fetchall()]
 		cursor.close()
 		self.db.commit()
 		return data
@@ -181,12 +208,10 @@ class MySQLBackend(object):
 		Returns:
 		  a list of names defined in the enum
 		'''
-		sql = 	'''
-			SHOW COLUMNS FROM {:s} WHERE Field = %s
-			'''.format(table)
+		sql = SHOW_COLUMN_QUERIES[table]
 
 		cursor = self.db.cursor()
-		cursor.execute(sql, field)
+		cursor.execute(sql, (field,))
 		data = [datum[1:-1] for datum in cursor.fetchone()['Type'][5:-1].split(',')]
 		cursor.close()
 		self.db.commit()
@@ -202,7 +227,7 @@ class MySQLBackend(object):
 		Returns:
 		  A string containing the salted hash of the password
 		'''
-		return sha512_crypt.encrypt(data)
+		return sha512_crypt.hash(data)
 	
 	def getUser(self, key, value):
 		'''
@@ -215,40 +240,24 @@ class MySQLBackend(object):
 		  Dict of user data if the user exists
 		  None if the user does not exist
 		'''
-		self.ensureConnection()	
-		sql1 = 	'''
-			SELECT tags.* FROM tags
-				JOIN userTags ON tags.tagID = userTags.tagID
-				JOIN users ON userTags.userID = users.userID
-			WHERE users.userID = %s
-			'''
-		sql3 = 	'''
-			SELECT * from rfids WHERE userID = %s
-			'''
-		sql2 = 	'''SELECT * FROM users '''
-		cursor = self.db.cursor()
-		if key == 'id':
-			sql2 += '''JOIN rfids ON users.userID = rfids.userID '''
-			key = 'rfids.' + key
-		elif key == 'email' or key == 'userID':
-			pass
-		else:
+		self.ensureConnection()
+		if key not in USER_LOOKUP_QUERIES:
 			#@TODO: not a valid key, raise an exception?
 			return None
-		sql2 += '''WHERE ''' + key + ''' = %s'''
-		cursor.execute(sql2, value)
+		cursor = self.db.cursor()
+		cursor.execute(USER_LOOKUP_QUERIES[key], (value,))
 		user = cursor.fetchone()
-		if user != None:
-			numTags = cursor.execute(sql1,user['userID'])
-			data = cursor.fetchmany(numTags)
-			tags = [tag['tag'] for tag in data]
-			user['tags'] = tags
-			rfids = cursor.fetchmany(cursor.execute(sql3, user['userID']))
-			rfidList = [x['id'] for x in rfids]
-			user['rfids'] = rfidList
+		if user is not None:
+			self._addTagsAndKeys(cursor, user)
 		cursor.close()
 		self.db.commit()
 		return user
+
+	def _addTagsAndKeys(self, cursor, user):
+		cursor.execute(USER_TAGS_QUERY, (user['userID'],))
+		user['tags'] = [tag['tag'] for tag in cursor.fetchall()]
+		cursor.execute(USER_KEYS_QUERY, (user['userID'],))
+		user['rfids'] = [key['id'] for key in cursor.fetchall()]
 
 	def getUserByEmail(self, email):
 		'''
@@ -288,32 +297,16 @@ class MySQLBackend(object):
 
 	def getAllUsers(self):
 		'''
-'		Get all users in the database.
+		Get all users in the database.
 
 		Returns:
 		  List of dicts containing user information
 		'''
-		sql1 = 	'''
-			SELECT tags.* FROM tags
-				JOIN userTags ON tags.tagID = userTags.tagID
-				JOIN users ON userTags.userID = users.userID
-			WHERE users.userID = %s
-			'''
-		sql3 = 	'''
-			SELECT * from rfids WHERE userID = %s
-			'''
 		cursor = self.db.cursor()
-		userList =  cursor.fetchmany(cursor.execute(
-			'''SELECT * FROM users'''))
+		cursor.execute('''SELECT * FROM users''')
+		userList = cursor.fetchall()
 		for user in userList:
-			if user != None:
-				numTags = cursor.execute(sql1,user['userID'])
-				data = cursor.fetchmany(numTags)
-				tags = [tag['tag'] for tag in data]
-				user['tags'] = tags
-				rfids = cursor.fetchmany(cursor.execute(sql3, user['userID']))
-				rfidList = [x['id'] for x in rfids]
-				user['rfids'] = rfidList
+			self._addTagsAndKeys(cursor, user)
 		cursor.close()
 		self.db.commit()
 		return userList
@@ -330,29 +323,21 @@ class MySQLBackend(object):
 		  tags (list of strings, optional): updated list of tags
 		  password (string, optional): updated password
 		'''
-		sql = '''UPDATE users SET '''
-		strings = []
-		if email != None:
-			strings.append('''email='%s' '''%email)
-		if firstName != None:
-			strings.append('''firstName='%s' '''%firstName)
-		if lastName != None:
-			strings.append('''lastName='%s' '''%lastName)
-		if status != None:
-			strings.append('''status='%s' '''%status)
-		if password != None:
-			strings.append('''passwordHash='%s' '''%self.saltAndHash(password))
-		sql += ','.join(strings)
-		sql += '''WHERE userID = %s'''
+		changes = [('email', email), ('firstName', firstName), ('lastName', lastName), ('status', status)]
+		assignments = [(column, value) for column, value in changes if value is not None]
+		if password == '':
+			assignments.append(('passwordHash', None))	# remove the stored password
+		elif password is not None:
+			assignments.append(('passwordHash', self.saltAndHash(password)))
 
 		cursor = self.db.cursor()
-		if (email != None or firstName != None or 
-		    lastName != None or password != None or status != None):
-#			print sql
-			cursor.execute(sql, userID)
+		if assignments:
+			# column names come from the fixed list above; every value is a query parameter
+			sql = 'UPDATE users SET ' + ', '.join(column + '=%s' for column, _ in assignments) + ' WHERE userID = %s'
+			cursor.execute(sql, [value for _, value in assignments] + [userID])
 		
-		if tags != None:
-			cursor.execute('''DELETE FROM userTags WHERE userID = %s''', userID)
+		if tags is not None:
+			cursor.execute('''DELETE FROM userTags WHERE userID = %s''', (userID,))
 			if tags != '':
 				for tag in tags:
 					cursor.execute('''INSERT INTO userTags (userID, tagID)
@@ -387,20 +372,21 @@ class MySQLBackend(object):
 			VALUES (%s,(SELECT tagID FROM tags WHERE tag = %s))
 			'''
 
-		if password == '' or password == None:
+		if not password:
 			password = None
 		else:
 			password = self.saltAndHash(password)
 		cursor = self.db.cursor()
 		cursor.execute(sql, (email, firstName, lastName, password))
 		user = self.getUserByUserID(cursor.lastrowid)
-		if tags != None:
+		if tags is not None:
 			for tag in tags:
 				cursor.execute(sql2, (user['userID'], tag))
 		cursor.close()
 		self.db.commit()
-		if user != None:
+		if user is not None:
 			return user['userID']
+		return None
 	
 	#@TEST: added for testing.
 	def rmUser(self, userID):
@@ -410,18 +396,9 @@ class MySQLBackend(object):
 		Args:
 		  userID (string): Unique ID of user to delete
 		'''
-		sql = 	'''
-			DELETE FROM logs
-				WHERE userID=%s;
-			DELETE FROM rfids
-				WHERE userID=%s;
-			DELETE FROM userTags
-				WHERE userID=%s;
-			DELETE FROM users
-				WHERE userID=%s;
-			'''
 		cursor = self.db.cursor()
-		cursor.execute(sql, (userID, userID, userID, userID))
+		for table in ('logs', 'rfids', 'userTags', 'users'):
+			cursor.execute(DELETE_USER_ROWS_QUERIES[table], (userID,))
 		cursor.close()
 
 		self.db.commit()
@@ -447,7 +424,7 @@ class MySQLBackend(object):
 		cursor.execute(sql, {'key': key, 'userID': userID })
 		self.log('assign', key, userID, commit=False)
 
-		sql = 'UPDATE users SET status=\'active\' WHERE userID=%(userID)s';
+		sql = 'UPDATE users SET status=\'active\' WHERE userID=%(userID)s'
 		cursor.execute(sql, { 'userID': userID })
 		self.log('activate', userID=userID, commit=False)
 		cursor.close()
@@ -470,13 +447,14 @@ class MySQLBackend(object):
 		cursor.close()
 		self.db.commit()
 
-with open('/home/pi/code/makeictelectronicdoor/web/include/DB_CREDENTIALS', 'r') as credentialsFile:
-    credentials = credentialsFile.read().strip().split("\t")
+CREDENTIALS_FILE = os.environ.get('DOOR_DB_CREDENTIALS', '/home/pi/code/makeictelectronicdoor/web/include/DB_CREDENTIALS')
+with open(CREDENTIALS_FILE, 'r') as credentialsFile:
+	credentials = credentialsFile.read().strip().split("\t")
 
 try:
 	backend = MySQLBackend(
-		host="localhost" ,db="MakeICTMemberKeys",
+		host="localhost", db="MakeICTMemberKeys",
 		user=credentials[0], passwd=credentials[1])
-except:
-	print("Failed to login with: %s / %s" % (credentials[0], credentials[1]))
+except Exception:
+	print("Failed to log in to the database as %s" % credentials[0])
 	raise

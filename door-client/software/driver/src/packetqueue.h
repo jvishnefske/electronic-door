@@ -6,22 +6,22 @@
 #include "utils.h"
 
 
-#define B_START           0xFA
-#define B_STOP            0xFB
-#define B_ESCAPE          0xFE
+constexpr uint8_t B_START = 0xFA;
+constexpr uint8_t B_STOP = 0xFB;
+constexpr uint8_t B_ESCAPE = 0xFE;
 
-#define MAX_PACKET_SIZE   64
-#define P_H_LENGTH        5
-#define P_F_LENGTH        2
-#define P_H_F_LENGTH      7
-#define MAX_PAYLOAD_SIZE  (MAX_PACKET_SIZE - P_H_F_LENGTH)
+constexpr uint8_t MAX_PACKET_SIZE = 64;
+constexpr uint8_t P_H_LENGTH = 5;
+constexpr uint8_t P_F_LENGTH = 2;
+constexpr uint8_t P_H_F_LENGTH = 7;
+constexpr uint8_t MAX_PAYLOAD_SIZE = MAX_PACKET_SIZE - P_H_F_LENGTH;
 // Worst case: every byte of a full packet needs an escape byte.
-#define MAX_ESCAPED_SIZE  (2 * MAX_PACKET_SIZE)
+constexpr uint8_t MAX_ESCAPED_SIZE = 2 * MAX_PACKET_SIZE;
 
 // Reserved Addresses
-#define ADDR_MASTER     0x00
-#define ADDR_BROADCAST  0xFF
-#define ADDR_CLIENT_DEFAULT 0xFE
+constexpr uint8_t ADDR_MASTER = 0x00;
+constexpr uint8_t ADDR_BROADCAST = 0xFF;
+constexpr uint8_t ADDR_CLIENT_DEFAULT = 0xFE;
 
 class Message {
   public:
@@ -31,7 +31,7 @@ class Message {
 
     //Set functions. Returns false (and leaves an empty message) when length
     //is larger than MAX_PAYLOAD_SIZE.
-    bool SetMsg(byte function, byte length, const byte* payload);
+    bool SetMsg(byte newFunction, byte newLength, const byte* newPayload);
 
     //Message data
     byte function;

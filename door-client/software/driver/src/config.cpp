@@ -1,17 +1,14 @@
 #include "config.h"
 
-#define COLOR_IDLE          0,100,120
-#define COLOR_SUCCESS1      0,80,20
-#define COLOR_SUCCESS2      0,40,10
-#define COLOR_FAILURE1      60,0,0
-#define COLOR_FAILURE2      30,0,0
-#define COLOR_WAITING       120,120,20
-#define COLOR_ERROR1        120,30,0
-#define COLOR_ERROR2        120,30,0
+constexpr uint32_t COLOR_IDLE = PackColor(0, 100, 120);
+constexpr uint32_t COLOR_SUCCESS1 = PackColor(0, 80, 20);
+constexpr uint32_t COLOR_SUCCESS2 = PackColor(0, 40, 10);
+constexpr uint32_t COLOR_FAILURE1 = PackColor(60, 0, 0);
+constexpr uint32_t COLOR_FAILURE2 = PackColor(30, 0, 0);
+constexpr uint32_t COLOR_WAITING = PackColor(120, 120, 20);
+constexpr uint32_t COLOR_ERROR1 = PackColor(120, 30, 0);
+constexpr uint32_t COLOR_ERROR2 = PackColor(120, 30, 0);
 
-Config::Config()  {
-
-}
 
 void Config::Init()  {
   this->LoadSavedConfig();
@@ -59,11 +56,11 @@ void Config::LoadSavedConfig()  {
 
 void Config::LoadDefaults()  {
   currentConfig.deviceAddress = 0xFE;
-  currentConfig.defaultLightSequence = (struct lightMode) {M_PULSE, COLOR(COLOR_IDLE), COLOR(COLOR_IDLE), 1000, 0};
-  currentConfig.waitLightSequence = (struct lightMode) {M_SOLID, COLOR(COLOR_WAITING), COLOR(COLOR_WAITING), 0, 3000};
-  currentConfig.errorLightSequence = (struct lightMode) {M_SOLID, COLOR(COLOR_ERROR1), COLOR(COLOR_ERROR2), 100, 0};
-  currentConfig.unlockLightSequence = (struct lightMode) {M_FLASH, COLOR(COLOR_SUCCESS1), COLOR(COLOR_SUCCESS2), 500, 3000};
-  currentConfig.denyLightSequence = (struct lightMode) {M_FLASH, COLOR(COLOR_FAILURE1), COLOR(COLOR_FAILURE2), 200, 3000};
+  SetLightMode(&currentConfig.defaultLightSequence, M_PULSE, COLOR_IDLE, COLOR_IDLE, 1000, 0);
+  SetLightMode(&currentConfig.waitLightSequence, M_SOLID, COLOR_WAITING, COLOR_WAITING, 0, 3000);
+  SetLightMode(&currentConfig.errorLightSequence, M_SOLID, COLOR_ERROR1, COLOR_ERROR2, 100, 0);
+  SetLightMode(&currentConfig.unlockLightSequence, M_FLASH, COLOR_SUCCESS1, COLOR_SUCCESS2, 500, 3000);
+  SetLightMode(&currentConfig.denyLightSequence, M_FLASH, COLOR_FAILURE1, COLOR_FAILURE2, 200, 3000);
   currentConfig.startupTune.length = 2;
   currentConfig.startupTune.notes[0] = NOTE_C4;
   currentConfig.startupTune.notes[1] = NOTE_D4;

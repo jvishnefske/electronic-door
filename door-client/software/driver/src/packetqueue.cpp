@@ -8,24 +8,21 @@ static inline bool NeedsEscape(byte b)  {
 }
 
 //Initialize empty message
-Message::Message() : function(0), length(0)  {
-  for (uint8_t i = 0; i < MAX_PAYLOAD_SIZE; i++)  {
-    this->payload[i] = 0;
-  }
+Message::Message() : function(0), length(0), payload{}  {
 }
 
 Message::Message(byte f, byte l, const byte* p) : Message()  {
   this->SetMsg(f, l, p);
 }
 
-bool Message::SetMsg(byte func, byte length, const byte* payload)  {
+bool Message::SetMsg(byte func, byte newLength, const byte* newPayload)  {
   this->function = func;
-  if (length > MAX_PAYLOAD_SIZE || (length > 0 && payload == nullptr))  {
+  if (newLength > MAX_PAYLOAD_SIZE || (newLength > 0 && newPayload == nullptr))  {
     this->length = 0;
     return false;
   }
-  arrayCopy(payload, this->payload, length);
-  this->length = length;
+  arrayCopy(newPayload, this->payload, newLength);
+  this->length = newLength;
   return true;
 }
 

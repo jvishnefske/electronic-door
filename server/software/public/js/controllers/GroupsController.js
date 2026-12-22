@@ -7,7 +7,7 @@ app.controller('groupsCtrl', function($scope, $http, authenticationService, ajax
 	$scope.setGroupAuthorization = function(group, authTag, authorized){
 		$http.put('/api/groups/' + group.groupID + '/authorizations/' + authTag, authorized).success(function(response){
 			if(ajaxChecker.checkAjax(response)){
-				for(var i=0; i<group.authorizations.length; i++){
+				for(let i=0; i<group.authorizations.length; i++){
 					if(group.authorizations[i].name == authTag){
 						group.authorizations[i].authorized = authorized;
 					}

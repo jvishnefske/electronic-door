@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 # -*- coding: utf-8 -*-
 '''
 MakeICT/Bluebird Arthouse Electronic Door Entry
@@ -11,14 +11,14 @@ Authors:
 	Christian Kindel <iceman81292@gmail.com>
 '''
 
-import signal, time, subprocess, argparse, logging, logging.config
+import argparse
 from backend import backend
-from cli_helper import *
+from cli_helper import putMessage, getInput, validateEmail, severity
 
 def getUser(search=None, confirm=True):
 	search = str(search) if search else None
 	while True:
-		if search == None:
+		if search is None:
 			search = getInput("Enter E-mail or userID")
 		elif search.isdigit():
 			user = backend.getUserByUserID(search)
@@ -29,13 +29,13 @@ def getUser(search=None, confirm=True):
 		else:
 			putMessage("Invalid search criteria.", level=severity.ERROR)
 			search = None
-	if user == None:
+	if user is None:
 		putMessage("User not found. Confirm info and try again.", level=severity.WARNING)
 	else:
 		putMessage("Found user [{:d}] '{:s} {:s}'".format(user['userID'], user['firstName'], user['lastName']))
 		if confirm:
 			confirmUser = getInput("Use this person?", options=['y','n'] )
-			if not confirmUser == 'y':
+			if confirmUser != 'y':
 				return None
 	return user
 
@@ -46,6 +46,6 @@ if __name__ == "__main__":
 	args = parser.parse_args()
 
 	try:
-		getUser(args.user, args.noconfirm)
+		getUser(args.user, confirm=not args.noconfirm)
 	except KeyboardInterrupt:
 		pass

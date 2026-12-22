@@ -104,76 +104,84 @@ function reloadClients(callback){
 	}
 }
 
+function unescapeBytes(bytes){
+	var unescaped = [];
+	var escaped = false;
+	for(var j=0; j<bytes.length; j++){
+		if(bytes[j] == SERIAL_FLAGS['ESCAPE'] && !escaped){
+			escaped = true;
+		}else{
+			unescaped.push(bytes[j]);
+			escaped = false;
+		}
+	}
+	return unescaped;
+}
+
+// Escapes every flag byte between the START and END markers.
+function escapeFrame(frame){
+	var escaped = [frame[0]];
+	for(var i=1; i<frame.length-1; i++){
+		var byte = frame[i] || 0;
+		if(lookupSerialFlag(byte)){
+			escaped.push(SERIAL_FLAGS['ESCAPE']);
+		}
+		escaped.push(byte);
+	}
+	escaped.push(frame[frame.length-1]);
+	return escaped;
+}
+
+function normalisePayload(payload){
+	if(!payload){
+		return [];
+	}
+	if(typeof(payload) === "string"){
+		return module.exports.stringToByteArray(payload);
+	}
+	return (payload instanceof Array) ? payload : [payload];
+}
+
 function Packet(rawBytesOrTransactionID, from, to, command, payload){
 	this.bytes = [];
 	this.unescapedPacket = [];
 	if(from === undefined){
-		if(typeof(rawBytesOrTransactionID) === "string"){
-			var bytes = module.exports.stringToByteArray(rawBytesOrTransactionID);
-		}else{
-			var bytes = rawBytesOrTransactionID;
+		var raw = rawBytesOrTransactionID;
+		if(typeof(raw) === "string"){
+			raw = module.exports.stringToByteArray(raw);
 		}
-		for(var j=0; j<bytes.length; j++){
-			if(bytes[j] == SERIAL_FLAGS['ESCAPE'] && !escapeFlag){
-				escapeFlag = true;
-			}else{
-				this.unescapedPacket.push(bytes[j]);
-				escapeFlag = false;
-			}
-		}
+		this.unescapedPacket = unescapeBytes(raw);
 		this.transactionID = this.unescapedPacket[1];
 		this.from = this.unescapedPacket[2];
 		this.to = this.unescapedPacket[3];
 		this.command = this.unescapedPacket[4];
 		this.payload = this.unescapedPacket.slice(6, 6+this.unescapedPacket[5]);
 	}else{
-		if(!payload){
-			payload = [];
-		}else if(typeof(payload) === "string"){
-			var stringData = payload;
-			payload = [];
-			for(var i=0; i<stringData.length; i++){
-				payload.push(stringData.charCodeAt(i));
-			}
-		}else if(!(payload instanceof Array)){
-			payload = [payload];
-		}
 		// break up the payload early, so we can correctly calculate its size
 		this.transactionID = rawBytesOrTransactionID;
 		this.from = from;
 		this.to = to;
 		this.command = command;
-		this.payload = breakupBytes(payload);
+		this.payload = breakupBytes(normalisePayload(payload));
 		
-		this.bytes = [this.transactionID, this.from, this.to, this.command, this.payload.length].concat(this.payload);
-		var computedCRC = crc.crc16modbus(this.bytes);
-		if(computedCRC < 256) this.bytes.push(0);
-		this.bytes.push(computedCRC);
-		this.bytes = [SERIAL_FLAGS['START']].concat(this.bytes).concat([SERIAL_FLAGS['END']]);
-		
-		// break up multi-bytes. Not sure why it doesn't just work without :(
-		this.bytes = breakupBytes(this.bytes);
-		// add escape characters where necessary
-		for(var i=1; i<this.bytes.length-1; i++){
-			if(!this.bytes[i]) this.bytes[i] = 0;
-			if(lookupSerialFlag(this.bytes[i])){
-				this.bytes.splice(i, 0, SERIAL_FLAGS['ESCAPE']);
-				i++;
-			}
-		}
+		var body = [this.transactionID, this.from, this.to, this.command, this.payload.length].concat(this.payload);
+		var computedCRC = crc.crc16modbus(body);
+		if(computedCRC < 256) body.push(0);
+		body.push(computedCRC);
+		// break up multi-bytes (the CRC), then add escape characters where necessary
+		this.bytes = escapeFrame(breakupBytes([SERIAL_FLAGS['START']].concat(body).concat([SERIAL_FLAGS['END']])));
 	}
 	
 	this.checkCRC = function(){
-		var computedCRC = crc.crc16modbus(this.unescapedPacket.slice(1, 6+this.unescapedPacket[5]));
-		var incomingCRC = (this.unescapedPacket[6+this.unescapedPacket[5]]<<8) + this.unescapedPacket[7+this.unescapedPacket[5]];
-		if(computedCRC == incomingCRC){
-			return true;
-		}else{
+		var length = this.unescapedPacket[5];
+		var computedCRC = crc.crc16modbus(this.unescapedPacket.slice(1, 6+length));
+		var incomingCRC = (this.unescapedPacket[6+length]<<8) + this.unescapedPacket[7+length];
+		if(computedCRC != incomingCRC){
 			backend.debug('=============================');
 			backend.debug('Bad CRC ' + computedCRC + ' vs ' + incomingCRC);
 			backend.debug('=============================');
-			return false;
 		}
+		return computedCRC == incomingCRC;
 	};
 	
 	this.toString = function(){
@@ -376,96 +384,101 @@ function buildPacket(clientID, command, payload){
 	return new Packet(transactionID, 0, clientID, command, payload);
 }
 
-function onData(data){
+function logRawData(data){
 	var debugData = [];
 	var worthShowing = dataBuffer.length > 0; // if we detected a packet start already, then this is always worth showing
 	for(var i=0; i<data.length; i++){
 		var val = Number(data[i]);
 		debugData.push(val.toString(16));
-
 		if(val != 0) worthShowing = true; // if any of the values are non-zero, it's worth showing
 	}
 	if(worthShowing) backend.debug("RAW Serial     : " + debugData);
+}
 
+function logPacket(packet, rawBytes){
+	backend.debug('=============================');
+	backend.debug(' Received : ' + rawBytes);
+	backend.debug('Unescaped : ' + packet.unescapedPacket);
+	backend.debug('       ID : ' + packet.transactionID);
+	backend.debug('     From : ' + packet.from);
+	backend.debug('       To : ' + packet.to);
+	backend.debug('  Command : ' + packet.command);
+	backend.debug('  Payload : ' + packet.payload);
+	backend.debug('=============================');
+}
+
+function handleDataPacket(packet, rawBytes){
+	var received = packet.from != 255 && clients[packet.from].hasReceivedPacket(packet);
+	if(received){
+		backend.debug('=============================');
+		backend.debug('Received duplicate packet: ' + packet.from + '.' + packet.transactionID);
+		backend.debug('=============================');
+	}else{
+		logPacket(packet, rawBytes);
+		broadcaster.broadcast(module.exports, 'serial-data-received', packet);
+	}
+	if(packet.from != 255){
+		sendACK(packet);
+	}
+	watchdog.reset();
+}
+
+function handleACK(packet){
+	backend.debug('=============================');
+	backend.debug('ACK received for ' + packet.transactionID + ', from ' + packet.from);
+	backend.debug('=============================');
+	if(packet.from != 255) packetQueue.onACKReceived(packet);
+	watchdog.reset();
+}
+
+function processPacket(rawBytes){
+	backend.debug('Incoming packet: ' + module.exports.byteArrayToHexString(rawBytes));
+	var packet = new Packet(rawBytes);
+	if(packet.from == 0 || !packet.checkCRC()){
+		return;
+	}
+	if(packet.command == SERIAL_COMMANDS['ACK']){
+		handleACK(packet);
+	}else if(packet.from == 255 || clients[packet.from]){
+		handleDataPacket(packet, rawBytes);
+	}else{
+		backend.debug('Client does not exist :(');
+		backend.addClient(packet.from, null, function(){
+			reloadClients();
+			handleDataPacket(packet, rawBytes);
+		});
+	}
+}
+
+// Feeds one received byte into the frame buffer; returns a complete frame when the END flag arrives.
+function receiveByte(byte){
+	if(dataBuffer.length == 0 && byte != SERIAL_FLAGS['START']){
+		return null; // garbage
+	}
+	if(byte == SERIAL_FLAGS['START'] && !escapeFlag){
+		dataBuffer = [];
+	}
+	dataBuffer.push(byte);
+	
+	var wasEscaped = escapeFlag;
+	escapeFlag = (byte == SERIAL_FLAGS['ESCAPE'] && !escapeFlag);
+	if(byte != SERIAL_FLAGS['END'] || wasEscaped){
+		return null;
+	}
+	var frame = dataBuffer;
+	dataBuffer = [];
+	return frame;
+}
+
+function onData(data){
+	logRawData(data);
 	for(var i=0; i<data.length; i++){
-		var byte = data[i];
-		if(dataBuffer.length == 0 && byte != SERIAL_FLAGS['START']){
-			continue; // garbage
-		}
-		
-		if(byte == SERIAL_FLAGS['START'] && !escapeFlag){
-			dataBuffer = [];
-		}
-		
-		dataBuffer.push(byte);
-		
-		var wasEscaped = escapeFlag;
-		if(byte == SERIAL_FLAGS['ESCAPE'] && !escapeFlag){
-			escapeFlag = true;
-		}else{
-			escapeFlag = false;
-		}
-		
-		if(byte == SERIAL_FLAGS['END'] && !wasEscaped){
-			// We have a full packet. Let's process it :)
-			backend.debug('Incoming packet: ' + module.exports.byteArrayToHexString(dataBuffer));
-			var packet = new Packet(dataBuffer);
-			if(packet.from != 0){
-				if(packet.checkCRC()){
-					if(packet.command == SERIAL_COMMANDS['ACK']){
-						backend.debug('=============================');
-						backend.debug('ACK received for ' + packet.transactionID + ', from ' + packet.from);
-						backend.debug('=============================');
-						// blah blah blah
-						if(packet.from != 0 && packet.from != 255) packetQueue.onACKReceived(packet);
-						watchdog.reset();
-					}else{
-						var handlePacket = function(){
-							if(packet.from != 255){
-								var client = clients[packet.from];
-								var received = client.hasReceivedPacket(packet)
-							}else{
-								var received = false;
-							}
-							
-							if(received){
-								backend.debug('=============================');
-								backend.debug('Received duplicate packet: ' + packet.from + '.' + packet.transactionID);
-								backend.debug('=============================');
-							}else{
-								backend.debug('=============================');
-								backend.debug(' Received : ' + dataBuffer);
-								backend.debug('Unescaped : ' + packet.unescapedPacket);
-								backend.debug('       ID : ' + packet.transactionID);
-								backend.debug('     From : ' + packet.from);
-								backend.debug('       To : ' + packet.to);
-								backend.debug('  Command : ' + packet.command);
-								backend.debug('  Payload : ' + packet.payload);
-								backend.debug('=============================');
-								broadcaster.broadcast(module.exports, 'serial-data-received', packet);
-							}
-							if(packet.from != 255){
-								sendACK(packet);
-							}
-							watchdog.reset();
-						};
-						if(packet.from == 255 || clients[packet.from]){
-							handlePacket();
-						}else{
-							backend.debug('Client does not exist :(');
-							var prepAndSend = function(){
-								reloadClients();
-								handlePacket();
-							};
-							backend.addClient(packet.from, null, prepAndSend);
-						}
-					}
-				}
-			}
-			dataBuffer = [];
+		var frame = receiveByte(data[i]);
+		if(frame){
+			processPacket(frame);
 		}
 	}
-};
+}
 
 function breakupBytes(byteArray){
 	var output = [];

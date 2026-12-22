@@ -1,10 +1,6 @@
 #include "framing.h"
 
-FrameDecoder::FrameDecoder()  {
-  this->Reset();
-  for (uint8_t i = 0; i < MAX_PACKET_SIZE; i++)  {
-    this->buffer[i] = 0;
-  }
+FrameDecoder::FrameDecoder() : buffer{}, index(0), escaping(false), overflow(false)  {
 }
 
 void FrameDecoder::Reset()  {
@@ -17,12 +13,12 @@ FrameStatus FrameDecoder::Push(byte b, Packet* out)  {
   if (!this->escaping)  {
     if (b == B_ESCAPE)  {
       this->escaping = true;
-      return FRAME_PENDING;
+      return FrameStatus::Pending;
     }
     if (b == B_START)  {
       bool dropped = this->index > 0 || this->overflow;
       this->Reset();
-      return dropped ? FRAME_DISCARDED : FRAME_PENDING;
+      return dropped ? FrameStatus::Discarded : FrameStatus::Pending;
     }
     if (b == B_STOP)  {
       return this->Finish(out);
@@ -33,10 +29,10 @@ FrameStatus FrameDecoder::Push(byte b, Packet* out)  {
   this->escaping = false;
   if (this->index >= MAX_PACKET_SIZE)  {
     this->overflow = true;      // drop bytes until the next start or stop
-    return FRAME_PENDING;
+    return FrameStatus::Pending;
   }
   this->buffer[this->index++] = b;
-  return FRAME_PENDING;
+  return FrameStatus::Pending;
 }
 
 FrameStatus FrameDecoder::Finish(Packet* out)  {
@@ -45,17 +41,17 @@ FrameStatus FrameDecoder::Finish(Packet* out)  {
   this->Reset();
 
   if (overflowed)  {
-    return FRAME_OVERFLOW;
+    return FrameStatus::Overflow;
   }
   if (received == 0)  {
-    return FRAME_PENDING;       // empty frame, e.g. back-to-back stop bytes
+    return FrameStatus::Pending;       // empty frame, e.g. back-to-back stop bytes
   }
   if (received < P_H_F_LENGTH)  {
-    return FRAME_TOO_SHORT;
+    return FrameStatus::TooShort;
   }
   uint8_t payloadLength = this->buffer[4];
   if (payloadLength != received - P_H_F_LENGTH)  {
-    return FRAME_BAD_LENGTH;
+    return FrameStatus::BadLength;
   }
 
   out->SetTransID(this->buffer[0]);
@@ -63,7 +59,7 @@ FrameStatus FrameDecoder::Finish(Packet* out)  {
   out->SetDestAddr(this->buffer[2]);
   out->SetMsg(this->buffer[3], &this->buffer[P_H_LENGTH], payloadLength);
   out->SetCRC((uint16_t)(this->buffer[received - 2] << 8) | this->buffer[received - 1]);
-  return out->VerifyCRC() ? FRAME_OK : FRAME_BAD_CRC;
+  return out->VerifyCRC() ? FrameStatus::Ok : FrameStatus::BadCrc;
 }
 
 uint8_t EncodeFrame(const Packet& packet, byte* array)  {

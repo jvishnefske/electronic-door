@@ -8,20 +8,19 @@
 #include "utils.h"
 #include "notes.h"
 #include "messages.h"
-//#include <NewTone.h>
 
 
 class Audio
 {
   public:
-    Audio(byte);
+    explicit Audio(byte);
     void SetDebugPort(SoftwareSerial* dbgPort);
-    void Play(struct tune newTune);
+    void Play(const struct tune& newTune);
     void Play(const byte melody[], const byte durations[], byte length);
     void Update();
 
   private:
-    void StartNote();
+    void StartNote() const;
     SoftwareSerial* debugPort;
     byte audioPin;
     boolean playing;

@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 # -*- coding: utf-8 -*-
 '''
 MakeICT/Bluebird Arthouse Electronic Door Entry
@@ -14,15 +14,13 @@ Authors:
 #@TODO: define error status codes here (duplicate key error)
 
 
-import os
-import signal, time, subprocess, argparse, logging, logging.config
+import argparse
 from backend import backend
-from prettytable import PrettyTable
-from cli_helper import *
+from cli_helper import putMessage, getInput, severity
 from get_user import getUser
 
-def unenroll(user=None, nfcID=None, quiet=False, reader=False):
-	user = getUser(user, False if user else True)
+def unenroll(user=None, nfcID=None):
+	user = getUser(user, not user)
 	if not user:
 		return
 	if not user['rfids']:
@@ -42,15 +40,12 @@ def unenroll(user=None, nfcID=None, quiet=False, reader=False):
 
 if __name__ == "__main__":
 	parser = argparse.ArgumentParser(description='Remove an NFC ID from a user in the MakeICT database.')
-	parser.add_argument("-u", "--user", help="The user's userID or e-mail.", type=int)
-#	parser.add_argument("-q", "--quiet", help="Suppress prompts and output", action="store_true")
+	parser.add_argument("-u", "--user", help="The user's userID or e-mail.")
 	method = parser.add_mutually_exclusive_group()
 	method.add_argument("-n", "--nfcid", help="UID of the user's NFC card.")
-#	method.add_argument("-r", "--reader", help="Read a card UID from the card reader", action="store_true")
 	args = parser.parse_args()
 
 	try:
-#		unenroll(args.user, args.nfcid, args.quiet, args.reader)
 		unenroll(args.user, args.nfcid)
 	except KeyboardInterrupt:
 		pass

@@ -5,8 +5,6 @@
 #include <SoftwareSerial.h>
 #include "definitions.h"
 
-//Pin definitions
-
 class LCD
 {
   public:
@@ -21,6 +19,9 @@ class LCD
     void SetBAUD(uint8_t baud);
     void SetContrast(uint8_t contrast);
     void SetBacklight(uint8_t brightness);
+
+  private:
+    SoftwareSerial lcd;
 };
 
 

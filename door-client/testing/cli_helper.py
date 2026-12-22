@@ -10,8 +10,7 @@ Authors:
 	Rye Kennedy <ryekennedy@gmail.com>
 	Christian Kindel <iceman81292@gmail.com>
 '''
-import os, signal, time, subprocess, argparse, readline, logging, logging.config
-#from prettytable import PrettyTable
+import os, readline
 from getpass import getpass
 
 Dir = os.path.realpath(os.path.dirname(__file__))
@@ -49,7 +48,7 @@ def putMessage(message, extra='', level=severity.MESSAGE):
 	ending = "!" if level == severity.ERROR else "|"
 	formatString = "{:s}{:<" + str(width) + "s}{:s}{:s}{:s}"
 	color = getColor(level)
-	print  formatString.format(color,message,ending,extra,colors.ENDC)
+	print(formatString.format(color,message,ending,extra,colors.ENDC))
 #@TODO: document
 def getInput(prompt, default=None, options=None, password=False):
 	'''
@@ -67,12 +66,12 @@ def getInput(prompt, default=None, options=None, password=False):
 			width-= len(suggestion)
 		formatString = '''{:<''' + str(width) + '''s}{:s}: '''
 		fullPrompt = formatString.format(prompt, suggestion)
-		userInput = (raw_input(fullPrompt).lower().strip() if not password
+		userInput = (input(fullPrompt).lower().strip() if not password
 			     else getpass(fullPrompt))
 		readline.clear_history()
 		while (options) and (userInput not in options):
 			putMessage("Invalid option!",level = severity.ERROR)
-			userInput = (raw_input(fullPrompt).lower().strip() if not password
+			userInput = (input(fullPrompt).lower().strip() if not password
 				     else getpass(fullPrompt))
 			
 			readline.clear_history()

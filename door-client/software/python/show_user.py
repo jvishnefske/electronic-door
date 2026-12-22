@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 # -*- coding: utf-8 -*-
 '''
 MakeICT/Bluebird Arthouse Electronic Door Entry
@@ -10,51 +10,46 @@ Authors:
 	Rye Kennedy <ryekennedy@gmail.com>
 	Christian Kindel <iceman81292@gmail.com>
 '''
-import argparse, logging, logging.config
+import argparse
+import sys
 from backend import backend
 from prettytable import PrettyTable
 from get_user import getUser
-from cli_helper import *
+from cli_helper import putMessage, parseFilters, severity
 
+FIELD_ORDER = ['userID', 'status', 'email', 'firstName', 'lastName', 'tags', 'rfids']
+
+def as_list(value):
+	'''A user field or filter value as a list of strings (numbers are compared as text).'''
+	if isinstance(value, int):
+		value = str(value)
+	return [value] if isinstance(value, str) else value
+
+def matches_filter(user, field, wanted):
+	values = as_list(user[field])
+	return all(value in values for value in as_list(wanted))
+
+def filter_users(users, filters):
+	'''Users matching every filter; raises KeyError for an unknown field.'''
+	for field, wanted in filters.items():
+		users = [user for user in users if matches_filter(user, field, wanted)]
+	return users
 
 def showUser(userID=None, email=None, filters=None, getAll=False):
-	fieldOrder = ['userID', 'status', 'email', 'firstName', 'lastName', 'tags', 'rfids']
-	def addUserRow(userDict):
-		userTable.add_row([user[field] for field in fieldOrder])
-
-	userTable = PrettyTable(fieldOrder)
+	userTable = PrettyTable(FIELD_ORDER)
 	if getAll or filters:
-		allUsers = list(backend.getAllUsers())
-		filteredUsers = []
-		if filters:
-			for filt in filters:
-				try:
-					filteredUsers = []
-					for user in allUsers:
-						user_value = str(user[filt]) if isinstance(user[filt], long) else user[filt]
-						user_value = [user_value] if isinstance(user_value, basestring) else user_value
-						filter_value = ([filters[filt]] if isinstance(filters[filt], basestring)
-									   else filters[filt])
-						match = True
-						for f in filter_value:
-							if f not in user_value:
-								match = False
-								break
-						if match:
-							filteredUsers.append(user)
-							
-					allUsers = filteredUsers
-				except KeyError:
-					return 1
-		for user in allUsers:
-			addUserRow(user)
+		try:
+			users = filter_users(list(backend.getAllUsers()), filters or {})
+		except KeyError:
+			return 1
 	else:
-		search = userID if userID else (email if email else None)
-		user = getUser(search, confirm = False if search else True)
-		if user:
-			addUserRow(user)
-#	userTable.sortby = 'tags'
-	print userTable
+		search = userID if userID else email
+		user = getUser(search, confirm=not search)
+		users = [user] if user else []
+	for user in users:
+		userTable.add_row([user[field] for field in FIELD_ORDER])
+	print(userTable)
+	return 0
 
 if __name__ == "__main__":
 	parser = argparse.ArgumentParser(description='Show a user from the MakeICT database.')
@@ -70,19 +65,9 @@ if __name__ == "__main__":
 				   level=severity.WARNING)
 	filterDict = {}
 	if args.filters and args.all:
-		for f in args.filters:
-			if ':' not in f:
-				putMessage("error: Invalid filter syntax : '{:}'".format(f),
-						   level=severity.ERROR)
-				exit(1)
-			oneFilter = [arg.strip() for arg in f.split(':')]
-			if len(oneFilter) != 2:
-				putMessage("error: Invalid filter syntax : '{:}'".format(f),
-						   level=severity.ERROR)
-				exit(1)
-			if oneFilter[0] == 'tags':
-				oneFilter[1] = [tag.strip() for tag in oneFilter[1].split(',')]
-			filterDict[oneFilter[0].strip()] = oneFilter[1]
+		filterDict = parseFilters(args.filters)
+		if filterDict is None:
+			sys.exit(1)
 	
 	try:
 		showUser(args.userid, args.email, filterDict, args.all)

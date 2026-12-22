@@ -5,17 +5,17 @@
 
 #include "llcp.h"
 
-#define SNEP_DEFAULT_VERSION	0x10	// Major: 1, Minor: 0
+constexpr uint8_t SNEP_DEFAULT_VERSION = 0x10;  // Major: 1, Minor: 0
 
-#define SNEP_REQUEST_PUT		0x02
-#define SNEP_REQUEST_GET		0x01
+constexpr uint8_t SNEP_REQUEST_PUT = 0x02;
+constexpr uint8_t SNEP_REQUEST_GET = 0x01;
 
-#define SNEP_RESPONSE_SUCCESS	0x81
-#define SNEP_RESPONSE_REJECT	0xFF
+constexpr uint8_t SNEP_RESPONSE_SUCCESS = 0x81;
+constexpr uint8_t SNEP_RESPONSE_REJECT = 0xFF;
 
 class SNEP {
 public:
-	SNEP(PN532Interface &interface) : llcp(interface) {
+	explicit SNEP(PN532Interface &interface) : llcp(interface) {
 		headerBuf = llcp.getHeaderBuffer(&headerBufLen);
 	};
 

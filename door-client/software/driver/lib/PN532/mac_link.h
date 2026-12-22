@@ -7,7 +7,7 @@
 
 class MACLink {
 public:
-    MACLink(PN532Interface &interface) : pn532(interface) {
+    explicit MACLink(PN532Interface &interface) : pn532(interface) {
 
     };
     
@@ -29,7 +29,7 @@ public:
     * @return   true    success
     *           false   failed
     */
-    bool write(const uint8_t *header, uint8_t hlen, const uint8_t *body = 0, uint8_t blen = 0);
+    bool write(const uint8_t *header, uint8_t hlen, const uint8_t *body = nullptr, uint8_t blen = 0);
 
     /**
     * @brief    read a PDU packet, the packet will be less than (255 - 2) bytes

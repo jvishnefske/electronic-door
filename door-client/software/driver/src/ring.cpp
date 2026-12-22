@@ -1,14 +1,28 @@
 #include "ring.h"
 
 
-Ring::Ring (uint8_t LED_pin, uint8_t number_of_LEDs) {
-  pin = LED_pin;
-  num_LEDs = number_of_LEDs;
-  pixels = Adafruit_NeoPixel(num_LEDs, pin, NEO_GRB + NEO_KHZ800);
+// pixels is constructed in place: assigning a temporary Adafruit_NeoPixel copied its pixel
+// buffer pointer and then freed the buffer when the temporary was destroyed.
+Ring::Ring (uint8_t LED_pin, uint8_t number_of_LEDs)
+  : num_LEDs(number_of_LEDs),
+    pin(LED_pin),
+    mode(M_SAME),
+    pixels(number_of_LEDs, LED_pin, NEO_GRB + NEO_KHZ800),
+    last_change(millis()),
+    color1(0),
+    color2(0),
+    dim{0, 0, 0},
+    period(0),
+    index(0),
+    state(0),
+    tempMode(M_SAME),
+    tempDuration(0),
+    tempStarted(0),
+    tempColor1(0),
+    tempColor2(0),
+    tempPeriod(0),
+    tempIndex(0)  {
   pixels.begin(); // This initializes the NeoPixel library.
-  last_change = millis();
-  state = 0;
-  index = 0;
 }
 
 void Ring::lightAll(uint32_t c) {
@@ -109,7 +123,7 @@ void Ring::Update()  {
         last_change = currentMillis;
         index = (index + 1)%num_LEDs;
         pixels.setPixelColor(num_LEDs-1 -(((index + num_LEDs)-length)%num_LEDs), currentColor2);
-        pixels.setPixelColor(num_LEDs-1 -(index), currentColor1);
+        pixels.setPixelColor(num_LEDs-1 - index, currentColor1);
         pixels.show();
       }
       break;  

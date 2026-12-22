@@ -2,10 +2,13 @@
 
 #include <Arduino.h>
 
-SoftwareSerial lcd(16, 4);
+constexpr long LCD_BAUD = 9600;
+constexpr uint8_t LCD_LINE_LENGTH = 16;
+constexpr uint8_t LCD_CHARACTERS = 32;
+constexpr uint8_t LCD_SECOND_LINE = 0x40;
 
-LCD::LCD() {
-  lcd.begin(9600);
+LCD::LCD() : lcd(LCD_SERIAL_RX, LCD_SERIAL_TX) {
+  lcd.begin(LCD_BAUD);
   this->Clear();
   this->Home();
   this->SetContrast(50);
@@ -21,10 +24,10 @@ void LCD::Print(const char* text) {
   this->Clear();
   this->Home();
   byte p = 0;
-  while(text[p] != '\0' && p < 32)
+  while(text[p] != '\0' && p < LCD_CHARACTERS)
   {
-    if (p==16)
-      this->SetCursor(0x40);
+    if (p == LCD_LINE_LENGTH)
+      this->SetCursor(LCD_SECOND_LINE);
     lcd.write(text[p++]);
   }
 }

@@ -35,13 +35,24 @@
 
 #ifdef __AVR__
 //from Adafruit
+// Bytes between the top of the heap and the stack (the distance from the heap end to a stack local).
+// __heap_start (a linker symbol) and __brkval (avr-libc's heap end, null until the first malloc)
+// are only read here, so they are declared const.
 inline int freeRam ()
 {
-  extern int __heap_start, *__brkval;
-  int v;
-  return (int) &v - (__brkval == 0 ? (int) &__heap_start : (int) __brkval);
+  extern const char __heap_start;
+  extern const char* const __brkval;
+  const char stackMarker = 0;
+  const char *heapEnd = (__brkval == nullptr) ? &__heap_start : __brkval;
+  return static_cast<int>(&stackMarker - heapEnd);
 }
 #endif
+
+// Number of elements in a C array (the target's toolchain has no std::size).
+template <typename T, size_t N>
+constexpr size_t ArraySize(const T (&)[N])  {
+  return N;
+}
 
 //copy contents of array1 to array 2
 inline void arrayCopy (const uint8_t* array1, uint8_t* array2, uint8_t length, uint8_t offset=0)  {

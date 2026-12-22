@@ -9,7 +9,7 @@
 #else
 #include <stddef.h>
 #include <stdint.h>
-typedef uint8_t byte;
+using byte = uint8_t;
 #ifndef F
 #define F(s) (s)
 #endif

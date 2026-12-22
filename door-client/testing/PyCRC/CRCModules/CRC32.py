@@ -32,8 +32,8 @@ class CRC32(object):
             # one's complement of the obtained CRC value
             crcValue ^= 0xffffffff # (or crcValue = ~crcValue)
             return crcValue
-        except Exception, e:
-            print "EXCEPTION(calculate): {}".format(e)
+        except Exception as e:
+            print("EXCEPTION(calculate): {}".format(e))
 
 
     def init_crc32(self):

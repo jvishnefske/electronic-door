@@ -3,9 +3,9 @@
 #include "PN532_debug.h"
 #include "Arduino.h"
 
-#define STATUS_READ     2
-#define DATA_WRITE      1
-#define DATA_READ       3
+constexpr uint8_t STATUS_READ = 2;
+constexpr uint8_t DATA_WRITE = 1;
+constexpr uint8_t DATA_READ = 3;
 
 PN532_SPI::PN532_SPI(SPIClass &spi, uint8_t ss)
 {
@@ -78,11 +78,13 @@ int16_t PN532_SPI::readResponse(uint8_t buf[], uint8_t len, uint16_t timeout)
     do {
         write(DATA_READ);
 
-        if (0x00 != read()      ||       // PREAMBLE
-                0x00 != read()  ||       // STARTCODE1
-                0xFF != read()           // STARTCODE2
-           ) {
-
+        // PREAMBLE (0x00), STARTCODE1 (0x00), STARTCODE2 (0xFF); stop reading at the first byte that does not match
+        bool startValid = true;
+        for (uint8_t i = 0; startValid && i < 3; i++) {
+            const uint8_t expected = (i < 2) ? 0x00 : 0xFF;
+            startValid = (read() == expected);
+        }
+        if (!startValid) {
             result = PN532_INVALID_FRAME;
             break;
         }

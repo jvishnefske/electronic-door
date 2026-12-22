@@ -11,10 +11,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   Packet packet;
   for (size_t i = 0; i < size; i++) {
     FrameStatus status = decoder.Push(data[i], &packet);
-    if (status == FRAME_OK) {
-      FUZZ_CHECK(packet.MsgLength() <= MAX_PAYLOAD_SIZE);
-      FUZZ_CHECK(packet.Size() <= MAX_PACKET_SIZE);
-      FUZZ_CHECK(packet.VerifyCRC());
+    if (status == FrameStatus::Ok) {
+      FuzzCheck(packet.MsgLength() <= MAX_PAYLOAD_SIZE);
+      FuzzCheck(packet.Size() <= MAX_PACKET_SIZE);
+      FuzzCheck(packet.VerifyCRC());
       CheckRoundTrip(packet);
     }
   }

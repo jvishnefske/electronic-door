@@ -5,14 +5,14 @@
 #include "packetqueue.h"
 
 // Result of feeding one byte from the RS-485 bus to a FrameDecoder.
-enum FrameStatus  {
-  FRAME_PENDING,      // byte consumed, no complete frame yet
-  FRAME_OK,           // a complete frame with valid length and CRC is in *out
-  FRAME_DISCARDED,    // a start byte arrived while a frame was half received
-  FRAME_TOO_SHORT,    // stop byte after fewer than P_H_F_LENGTH bytes
-  FRAME_BAD_LENGTH,   // length byte does not match the received payload size
-  FRAME_BAD_CRC,      // CRC does not match
-  FRAME_OVERFLOW      // more than MAX_PACKET_SIZE bytes between start and stop
+enum class FrameStatus : uint8_t  {
+  Pending,    // byte consumed, no complete frame yet
+  Ok,         // a complete frame with valid length and CRC is in *out
+  Discarded,  // a start byte arrived while a frame was half received
+  TooShort,   // stop byte after fewer than P_H_F_LENGTH bytes
+  BadLength,  // length byte does not match the received payload size
+  BadCrc,     // CRC does not match
+  Overflow    // more than MAX_PACKET_SIZE bytes between start and stop
 };
 
 // Byte-at-a-time decoder for frames of the form
@@ -22,7 +22,7 @@ class FrameDecoder  {
   public:
     FrameDecoder();
     void Reset();
-    // *out is only meaningful when FRAME_OK is returned.
+    // *out is only meaningful when FrameStatus::Ok is returned.
     FrameStatus Push(byte b, Packet* out);
 
   private:

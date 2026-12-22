@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 # -*- coding: utf-8 -*-
 '''
 MakeICT/Bluebird Arthouse Electronic Door Entry
@@ -13,114 +13,126 @@ Authors:
 '''
 #@TODO: define error status codes here (duplicate key error)
 
-import os, sys, signal, time, subprocess, argparse, logging, logging.config, yaml
+import os, sys, time, subprocess, argparse, logging, logging.config, yaml
 from backend import backend
 from get_user import getUser
-from cli_helper import *
+from cli_helper import putMessage, getInput, severity
 from MySQLdb import IntegrityError
 
 Dir = os.path.realpath(os.path.dirname(__file__))
 doorLockPipedLog = os.path.join(Dir, '../logs/piped-door-lock.log')
 config = os.path.join(Dir, 'config.yml')
-global_config = yaml.load(file(config, 'r'))
+with open(config, 'r') as config_file:
+	global_config = yaml.safe_load(config_file)
 logging.config.dictConfig(global_config['logging'])
 log = logging.getLogger('enroll')
 
+READ_ATTEMPTS = 30
+READ_INTERVAL_SECONDS = 0.75
+
+def ask_for_key_uid():
+	putMessage("Enter key UID manually,")
+	if getInput("or read key from NFC reader?", options=['m', 'r']) == 'm':
+		return getInput("Enter key UID")
+	return None
+
+def read_card_once(interface_control):
+	for _ in range(READ_ATTEMPTS):
+		interface_control.setPowerStatus(True)
+		nfc_id = interface_control.nfcGetUID()
+		interface_control.setPowerStatus(False)
+		if nfc_id:
+			return nfc_id
+		time.sleep(READ_INTERVAL_SECONDS)
+	return None
+
+def read_card(quiet):
+	from rpi import interfaceControl
+	try:
+		while True:
+			log.debug("Starting NFC read")
+			if not quiet:
+				putMessage("Swipe card now")
+			nfc_id = read_card_once(interfaceControl)
+			log.debug("Finished NFC read")
+			if nfc_id or quiet:
+				return nfc_id
+			if getInput("Couldn't read card. Retry?", options=['y', 'n']) != 'y':
+				return None
+	finally:
+		interfaceControl.cleanup()
+
+def read_card_with_door_lock_paused(quiet):
+	'''
+	Reads a key from the NFC reader, pausing door-lock.py (which owns the reader) while it does.
+	'''
+	restart_door_lock = killDoorLock() == 0
+	try:
+		return read_card(quiet)
+	except KeyboardInterrupt:
+		log.info("Received KeyboardInterrupt")
+		return None
+	except Exception:
+		putMessage("Unexpected error: {:}".format(sys.exc_info()[0]), level=severity.ERROR)
+		log.error("Unexpected error: {:}".format(sys.exc_info()[0]))
+		raise
+	finally:
+		if restart_door_lock:
+			log.info("restarting door-lock.py")
+			startDoorLock()
+
 def enroll(userID=None, nfcID=None, steal=False, quiet=False, reader=False):
 	if os.geteuid() != 0:
-		print "Root is required to run this script"
+		print("Root is required to run this script")
 		return
 
-	user = getUser(userID, confirm=(False if userID else True))
-	if user == None:
+	user = getUser(userID, confirm=not userID)
+	if user is None:
 		return
 	userID = user['userID']
 	
-	if not reader:
-		if not nfcID:
-			putMessage(       "Enter key UID manually,")
-			choice = getInput("or read key from NFC reader?", options=['m', 'r'])
-			if choice == 'm':
-				nfcID = getInput("Enter key UID")
+	if not reader and not nfcID:
+		nfcID = ask_for_key_uid()
 	if not nfcID:
-		try:
-			restartDoorLock = True if killDoorLock() == 0 else False
-			from rpi import interfaceControl
-			while True:
-				log.debug("Starting NFC read")
-				if not quiet:
-					putMessage("Swipe card now")
-				retry = 0
-				while retry < 30:
-					interfaceControl.setPowerStatus(True)
-					nfcID = interfaceControl.nfcGetUID()
-					interfaceControl.setPowerStatus(False)
-					if nfcID:
-						break
-					time.sleep(0.75)
-					retry += 1
-				log.debug("Finished NFC read")
-				if not nfcID and not quiet:
-					retry = getInput("Couldn't read card. Retry?", options=['y', 'n'])
-					if nfcID != None or retry != 'y':
-						break
-				else:
-					break
-		
-		except KeyboardInterrupt:
-			log.info("Received KeyboardInterrupt")
-
-		except:
-			putMessage("Unexpected error: {:}".format(sys.exc_info()[0]),
-				   level=severity.ERROR)
-			log.error("Unexpected error: {:}".format(sys.exc_info()[0]))
-			raise
-
-		finally:
-			interfaceControl.cleanup()
-			if restartDoorLock:
-				log.info("restarting door-lock.py")
-				startDoorLock()
-	if nfcID != None:
-		# @TODO: catch duplicate key error, exit with error status
-		try:
-			backend.enroll(nfcID, userID, steal)
-			putMessage("User [{:d}] enrolled with ID: {:s}".format(userID, nfcID),level=severity.OK)
-		except IntegrityError:
-			putMessage("Key is already assigned!",level=severity.WARNING)
-			putMessage("User not enrolled",level=severity.ERROR)
-	else:
+		nfcID = read_card_with_door_lock_paused(quiet)
+	if nfcID is None:
 		putMessage("Did not enroll user", level=severity.WARNING)
+		return
+	# @TODO: exit with error status on a duplicate key
+	try:
+		backend.enroll(nfcID, userID, steal)
+		putMessage("User [{:d}] enrolled with ID: {:s}".format(userID, nfcID), level=severity.OK)
+	except IntegrityError:
+		putMessage("Key is already assigned!", level=severity.WARNING)
+		putMessage("User not enrolled", level=severity.ERROR)
 
 def killDoorLock():
-	process = subprocess.Popen(['pgrep', 'door-lock.py'], stdout=subprocess.PIPE)
-	out, err = process.communicate()
-	if out != '':
-		log.debug('Killing door-lock.py')
-		subprocess.call(['stop','door-lock'])
-		time.sleep(1)
-		try:
-			if os.kill(int(out), 0) == None:	#TODO: use upstart status?
-				log.error('Could not kill door-lock.py')
-				log.error('Exiting')
-				return -1	#@TODO:define error codes
-			else:
-				return 0
-				log.debug('Successfully killed door-lock.py')
-		except OSError:
-			return 0
-			log.debug('Successfully killed door-lock.py')
-	else:
+	'''
+	Stops door-lock.py.
+
+	Returns:
+	  0 if it was running and has stopped, 1 if it was not running, -1 if it could not be stopped
+	'''
+	result = subprocess.run(['/usr/bin/pgrep', 'door-lock.py'], stdout=subprocess.PIPE, text=True, check=False)
+	pids = result.stdout.split()
+	if not pids:
 		return 1
+	log.debug('Killing door-lock.py')
+	subprocess.call(['/sbin/stop', 'door-lock'])
+	time.sleep(1)
+	try:
+		os.kill(int(pids[0]), 0)	# signal 0 only checks that the process still exists
+	except OSError:
+		log.debug('Successfully killed door-lock.py')
+		return 0
+	log.error('Could not kill door-lock.py')
+	log.error('Exiting')
+	return -1	#@TODO: define error codes
 
 def startDoorLock():
-	#FNULL = open(os.devnull, 'w')
-	FNULL = open(doorLockPipedLog, 'a')
 	log.debug('Restarting door-lock.py')
-	subprocess.Popen(['start','door-lock'],
-			 stdout=FNULL, stderr=subprocess.STDOUT)
-	restartDoorLock = False
-
+	with open(doorLockPipedLog, 'a') as piped_log:
+		subprocess.Popen(['/sbin/start', 'door-lock'], stdout=piped_log, stderr=subprocess.STDOUT)
 
 
 if __name__ == "__main__":

@@ -257,7 +257,6 @@ server.get('/api/plugins/:plugin/handler', function (request, response, next) {
 	if(session){
 		var plugin = backend.getPluginByName(request.params.plugin);
 		plugin.handleRequest(request, response);
-		next();
 	}
 		
 	return next();
@@ -425,39 +424,27 @@ server.put('/api/clients/:clientID/plugins/:pluginName', function (request, resp
 });
 
 server.get('/api/log', function(request, response, next) {
-	//backend.log(JSON.stringify(request.query));
-	filterParams = null;
-
 	var session = checkIfLoggedIn(request, response);
-	if(session){
-		if(request.params.type == 'nfc'){
-			backend.getBadNFCs(function(data){ response.send(data); });
-		}
-		else if(request.query)
-		{
-			console.log("filtering logs...");
-			console.log(JSON.stringify(request.params));
-
-			var page = 1;
-			for(p in request.query)
-			{
-				if(p == '$filter')
-					filterParams = request.query.$filter;
-				else if(p== '$page')
-					page=request.query.$page;
-				else {
-					console.log("unknown parameter");
-					response.send("Invalid Filter");
-					return next();
-				}
-			}
-			backend.getFilteredLog(page, 50, filterParams, function(data){ response.send(data); });
-		}
-		else{
-			backend.getFilteredLog(page, 50, filterParams, function(data){ response.send(data); });
-		}
+	if(!session){
+		return next();
 	}
-	
+	if(request.params.type == 'nfc'){
+		backend.getBadNFCs(function(data){ response.send(data); });
+		return next();
+	}
+	var filterParams = null;
+	var page = 1;
+	var query = request.query || {};
+	var unknownParameter = Object.keys(query).some(function(name){
+		return name != '$filter' && name != '$page';
+	});
+	if(unknownParameter){
+		response.send("Invalid Filter");
+		return next();
+	}
+	if(query.$filter) filterParams = query.$filter;
+	if(query.$page) page = query.$page;
+	backend.getFilteredLog(page, 50, filterParams, function(data){ response.send(data); });
 	return next();
 });
 

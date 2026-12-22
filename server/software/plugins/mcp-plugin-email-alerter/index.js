@@ -1,36 +1,82 @@
-var nodemailer = require('nodemailer');
-var backend = require('../../backend.js');
-var broadcaster = require('../../broadcast.js');
+const nodemailer = require('nodemailer');
+const backend = require('../../backend.js');
+const broadcaster = require('../../broadcast.js');
+
+function noop(){
+	// Plugin lifecycle hook with nothing to do.
+}
+
+function buildTransport(settings){
+	// "smtps" connects with TLS from the start; anything else must upgrade with STARTTLS,
+	// so credentials never cross the network in clear text.
+	const implicitTLS = settings['Protocol'] !== 'smtp';
+	return nodemailer.createTransport({
+		host: settings['Server'],
+		port: implicitTLS ? 465 : 587,
+		secure: implicitTLS,
+		requireTLS: true,
+		auth: {
+			user: settings['Sender address'],
+			pass: settings['Password'],
+		},
+	});
+}
 
 function sendMessage(subject, message, recipient){
 	backend.getPluginOptions(module.exports.name, function(settings){
-		var transporter = nodemailer.createTransport(
-			settings['Protocol'] + '://' +
-			settings['Sender address'] + ':' +
-			settings['Password'] + '@' +
-			settings['Server']
-		);
-		  
-		// setup e-mail data with unicode symbols 
-		var mailOptions = {
+		const transporter = buildTransport(settings);
+		
+		const mailOptions = {
 			from: settings['Sender address'],
 			to: recipient,
 			bcc: settings['BCC'],
 			subject: settings['Subject'] + ': ' + subject,
 			html: message,
 		};
-							 
-		// send mail with defined transport object 
+		
 		try{
-			transporter.sendMail(mailOptions, function(error, info){
+			transporter.sendMail(mailOptions, function(error){
 				if(error){
-					return backend.error(error.toString());
+					backend.error(error.toString());
 				}
 			});
 		}catch(exc){
 			backend.error('Failed to send email: ' + exc);
 		}
 	});
+}
+
+function tableRow(cells, tag){
+	return '<tr>' + cells.map(function(cell){
+		return '<' + tag + '>' + cell + '</' + tag + '>';
+	}).join('') + '</tr>';
+}
+
+function composeMessage(data){
+	if(!Array.isArray(data) || data.length <= 1){
+		return '<pre>' + JSON.stringify(data, null, "\t") + '</pre>';
+	}
+	const keys = Object.keys(data[0]);
+	const rows = data.map(function(record){
+		return tableRow(keys.map(function(key){ return record[key]; }), 'td');
+	});
+	return '<table>' + tableRow(keys, 'th') + rows.join('') + '</table>';
+}
+
+function isBuiltInOption(name){
+	return module.exports.options.some(function(option){
+		return option.name === name;
+	});
+}
+
+function subscriptionsFrom(settings){
+	const subscriptions = {};
+	Object.keys(settings).forEach(function(name){
+		if(!isBuiltInOption(name)){
+			subscriptions[name] = settings[name];
+		}
+	});
+	return subscriptions;
 }
 
 module.exports = {
@@ -79,8 +125,10 @@ module.exports = {
 				'default': null,
 			}],
 			'execute': function(parameters, callback){
-				backend.addPluginOption(module.exports.name, parameters['Trigger'], 'text', callback, callback);
-				if(callback) callback();
+				const done = callback || function(){
+					// No caller is waiting for the result.
+				};
+				backend.addPluginOption(module.exports.name, parameters['Trigger'], 'text', done, done);
 			},
 		},{
 			'name': 'Delete subscription',
@@ -90,67 +138,35 @@ module.exports = {
 				'default': null,
 			}],
 			'execute': function(parameters, callback){
-				for(var i=0; i<module.exports.options.length; i++){
-					if(module.exports.options[i].name == parameters['Trigger']){
-						throw 'That is not a trigger!';
-					}
+				if(isBuiltInOption(parameters['Trigger'])){
+					throw new Error('That is not a trigger!');
 				}
 				backend.removePluginOption(module.exports.name, parameters['Trigger'], callback, callback);
 			}
 		},
 	],
 	
-	onInstall: function(){},
-	onUninstall: function(){},
+	onInstall: noop,
+	onUninstall: noop,
 	
 	onEnable: function(){
 		broadcaster.subscribe(module.exports);
 	},
 	
-	onDisable: function(){},
+	onDisable: noop,
 	
 	receiveMessage: function(source, messageID, data){
 		backend.getPluginOptions(module.exports.name, function(settings){
-			var subscriptions = {};
-			for(var i in settings){
-				if(!(module.exports.options[i])){
-					subscriptions[i] = settings[i];
-				}
+			const subscriptions = subscriptionsFrom(settings);
+			if(!subscriptions[messageID]){
+				return;
 			}
-			
-			if(subscriptions[messageID]){
-				console.log('Email alerter composing message for ' + messageID);
-				try{
-					var message = '';
-					if(Array.isArray(data) && data.length > 1){
-						message = '<table><tr>';
-						var keys = [];
-						for(var c in data[0]){
-							message += '<th>' + c + '</th>';
-							keys.push(c);
-						}
-						message += '</tr>';
-						for(var i=0; i<data.length; i++){
-							message += '<tr>';
-							for(var j=0; j<keys.length; j++){
-								message += '<td>' + data[i][keys[j]] + '</td>';
-							}
-							message += '</tr>';
-						}
-						message += '</table>';
-					}else{
-						message = '<pre>' + JSON.stringify(data, null, "\t") + '</pre>';
-					}
-					
-					sendMessage(
-						messageID,
-						message,
-						subscriptions[messageID]
-					);
-				}catch(exc){
-					console.error(module.exports.name + ': An error while composing a message');
-					backend.debug(exc);
-				}
+			console.log('Email alerter composing message for ' + messageID);
+			try{
+				sendMessage(messageID, composeMessage(data), subscriptions[messageID]);
+			}catch(exc){
+				console.error(module.exports.name + ': An error while composing a message');
+				backend.debug(exc);
 			}
 		});
 	},

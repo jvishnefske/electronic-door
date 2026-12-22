@@ -20,13 +20,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
 
   bool fits = length <= MAX_PAYLOAD_SIZE && length <= restSize;
   bool accepted = packet.SetMsg(function, rest, fits ? length : MAX_PAYLOAD_SIZE + 1);
-  FUZZ_CHECK(accepted == fits);
-  FUZZ_CHECK(packet.MsgLength() <= MAX_PAYLOAD_SIZE);
+  FuzzCheck(accepted == fits);
+  FuzzCheck(packet.MsgLength() <= MAX_PAYLOAD_SIZE);
   if (!accepted) {
-    FUZZ_CHECK(packet.MsgLength() == 0);
+    FuzzCheck(packet.MsgLength() == 0);
   }
   packet.SetCRC(packet.ComputeCRC());
-  FUZZ_CHECK(packet.VerifyCRC());
+  FuzzCheck(packet.VerifyCRC());
   CheckRoundTrip(packet);
 
   // Noise, then two stop bytes, always resynchronise the decoder.
@@ -38,13 +38,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   }
   decoder.Push(B_STOP, &scratch);
   decoder.Push(B_STOP, &scratch);
-  byte frame[MAX_ESCAPED_SIZE + 2];
-  uint8_t n = EncodeFrame(packet, frame);
-  FrameStatus status = FRAME_PENDING;
+  std::array<byte, MAX_ESCAPED_SIZE + 2> frame{};
+  uint8_t n = EncodeFrame(packet, frame.data());
+  FrameStatus status = FrameStatus::Pending;
   for (uint8_t i = 0; i < n; i++) {
     status = decoder.Push(frame[i], &scratch);
   }
-  FUZZ_CHECK(status == FRAME_OK);
-  FUZZ_CHECK(SamePacket(packet, scratch));
+  FuzzCheck(status == FrameStatus::Ok);
+  FuzzCheck(SamePacket(packet, scratch));
   return 0;
 }

@@ -15,36 +15,36 @@
 
 
 // Command APDU
-#define C_APDU_CLA   0
-#define C_APDU_INS   1 // instruction
-#define C_APDU_P1    2 // parameter 1
-#define C_APDU_P2    3 // parameter 2
-#define C_APDU_LC    4 // length command
-#define C_APDU_DATA  5 // data
+constexpr uint8_t C_APDU_CLA = 0;
+constexpr uint8_t C_APDU_INS = 1;  // instruction
+constexpr uint8_t C_APDU_P1 = 2;  // parameter 1
+constexpr uint8_t C_APDU_P2 = 3;  // parameter 2
+constexpr uint8_t C_APDU_LC = 4;  // length command
+constexpr uint8_t C_APDU_DATA = 5;  // data
 
-#define C_APDU_P1_SELECT_BY_ID   0x00
-#define C_APDU_P1_SELECT_BY_NAME 0x04
+constexpr uint8_t C_APDU_P1_SELECT_BY_ID = 0x00;
+constexpr uint8_t C_APDU_P1_SELECT_BY_NAME = 0x04;
 
 // Response APDU
-#define R_APDU_SW1_COMMAND_COMPLETE 0x90 
-#define R_APDU_SW2_COMMAND_COMPLETE 0x00 
+constexpr uint8_t R_APDU_SW1_COMMAND_COMPLETE = 0x90;
+constexpr uint8_t R_APDU_SW2_COMMAND_COMPLETE = 0x00;
 
-#define R_APDU_SW1_NDEF_TAG_NOT_FOUND 0x6a
-#define R_APDU_SW2_NDEF_TAG_NOT_FOUND 0x82
+constexpr uint8_t R_APDU_SW1_NDEF_TAG_NOT_FOUND = 0x6a;
+constexpr uint8_t R_APDU_SW2_NDEF_TAG_NOT_FOUND = 0x82;
 
-#define R_APDU_SW1_FUNCTION_NOT_SUPPORTED 0x6A
-#define R_APDU_SW2_FUNCTION_NOT_SUPPORTED 0x81
+constexpr uint8_t R_APDU_SW1_FUNCTION_NOT_SUPPORTED = 0x6A;
+constexpr uint8_t R_APDU_SW2_FUNCTION_NOT_SUPPORTED = 0x81;
 
-#define R_APDU_SW1_MEMORY_FAILURE 0x65
-#define R_APDU_SW2_MEMORY_FAILURE 0x81
+constexpr uint8_t R_APDU_SW1_MEMORY_FAILURE = 0x65;
+constexpr uint8_t R_APDU_SW2_MEMORY_FAILURE = 0x81;
 
-#define R_APDU_SW1_END_OF_FILE_BEFORE_REACHED_LE_BYTES 0x62
-#define R_APDU_SW2_END_OF_FILE_BEFORE_REACHED_LE_BYTES 0x82
+constexpr uint8_t R_APDU_SW1_END_OF_FILE_BEFORE_REACHED_LE_BYTES = 0x62;
+constexpr uint8_t R_APDU_SW2_END_OF_FILE_BEFORE_REACHED_LE_BYTES = 0x82;
 
 // ISO7816-4 commands
-#define ISO7816_SELECT_FILE 0xA4
-#define ISO7816_READ_BINARY 0xB0
-#define ISO7816_UPDATE_BINARY 0xD6
+constexpr uint8_t ISO7816_SELECT_FILE = 0xA4;
+constexpr uint8_t ISO7816_READ_BINARY = 0xB0;
+constexpr uint8_t ISO7816_UPDATE_BINARY = 0xD6;
 
 typedef enum { NONE, CC, NDEF } tag_file;   // CC ... Compatibility Container
 
@@ -88,7 +88,7 @@ bool EmulateTag::emulate(const uint16_t tgInitAsTargetTimeout){
         0  // length of historical bytes
   };
 
-  if(uidPtr != 0){  // if uid is set copy 3 bytes to nfcid1
+  if(uidPtr != nullptr){  // if uid is set copy 3 bytes to nfcid1
     memcpy(command + 4, uidPtr, 3);
   }
 
@@ -201,7 +201,7 @@ bool EmulateTag::emulate(const uint16_t tgInitAsTargetTimeout){
 	  tagWrittenByInitiator = true;
       
       uint16_t ndef_length = (ndef_file[0] << 8) + ndef_file[1];
-      if ((ndef_length > 0) && (updateNdefCallback != 0)) {
+      if ((ndef_length > 0) && (updateNdefCallback != nullptr)) {
         updateNdefCallback(ndef_file + 2, ndef_length);
       }
 	}

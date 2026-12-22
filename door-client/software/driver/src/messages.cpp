@@ -1,7 +1,11 @@
 #include "messages.h"
 
-uint32_t PackColor(uint8_t r, uint8_t g, uint8_t b)  {
-  return ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
+void SetLightMode(struct lightMode* target, uint8_t mode, uint32_t color1, uint32_t color2, uint16_t period, uint16_t duration)  {
+  target->mode = mode;
+  target->color1 = color1;
+  target->color2 = color2;
+  target->period = period;
+  target->duration = duration;
 }
 
 static inline uint16_t ReadBE16(const byte* p)  {

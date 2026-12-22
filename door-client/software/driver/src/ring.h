@@ -9,14 +9,13 @@
 #include "definitions.h"
 #include "messages.h"
 
-#define M_SAME   0
-#define M_SOLID  1
-#define M_FLASH  2
-#define M_PULSE  3
-#define M_CHASE  4
-#define M_HEART  5
+constexpr uint8_t M_SAME = 0;
+constexpr uint8_t M_SOLID = 1;
+constexpr uint8_t M_FLASH = 2;
+constexpr uint8_t M_PULSE = 3;
+constexpr uint8_t M_CHASE = 4;
+constexpr uint8_t M_HEART = 5;
 
-#define COLOR    Adafruit_NeoPixel::Color
 
 class Ring {
   public:

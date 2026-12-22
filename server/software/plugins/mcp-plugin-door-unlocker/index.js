@@ -29,6 +29,26 @@ function fixUnlockDuration(duration){
 	}
 }
 
+function findClientOption(searchClient, optionName){
+	var plugin = searchClient.plugins[module.exports.name];
+	if(!plugin || !plugin.options){
+		return undefined;
+	}
+	return plugin.options.find(function(pluginOption){
+		return pluginOption.name == optionName;
+	});
+}
+
+function isTagUsedByAnotherClient(client, optionName, tag){
+	return backend.getClients().some(function(searchClient){
+		if(searchClient.clientID == client.clientID){
+			return false;
+		}
+		var option = findClientOption(searchClient, optionName);
+		return option !== undefined && option.value == tag;
+	});
+}
+
 module.exports = {
 	name: 'Door Unlocker',
 	options: {},
@@ -41,18 +61,15 @@ module.exports = {
 				'value': 3
 			}],
 			'execute': function(parameters, callback){
-				throw 'Not yet implemented';
-				if(callback) callback();
-				// @TODO: implement "Unlock all" function
-//					broadcaster.broadcast(module.exports, "door-unlocked", { client: 'all', user: null });
+				// @TODO: implement "Unlock all" by broadcasting door-unlocked to every client
+				throw new Error('Not yet implemented');
 			},
 		},{
 			'name': 'Lock all',
 			'parameters': [],
 			'execute': function(parameters, callback){
-				throw 'Not yet implemented';
-				if(callback) callback();
-				// @TODO: implement "Lock all" function
+				// @TODO: implement "Lock all"
+				throw new Error('Not yet implemented');
 			},
 		}
 	],
@@ -95,32 +112,7 @@ module.exports = {
 		],
 		optionUpdated: function(client, option, newValue, oldValue, callback){
 			if(option == 'Authorization tag'){
-				var findDuplicateTag = function(tag){
-					var clientList = backend.getClients();
-					var foundDuplicate = false;
-					for(var i=0; i<clientList.length; i++){
-						var searchClient = clientList[i];
-						if(searchClient.clientID == client.clientID){
-							continue;
-						}
-						
-						var plugin = searchClient.plugins[module.exports.name];
-						if(plugin && plugin.options){
-							var allOptions = plugin.options;
-							for(var j=0; j<allOptions.length; j++){
-								if(allOptions[j].name == option){
-									if(tag == allOptions[j].value){
-										return true;
-									}
-									break;
-								}
-							}
-						}
-					}
-					return false;
-				};
-				
-				if(!findDuplicateTag(newValue)){
+				if(!isTagUsedByAnotherClient(client, option, newValue)){
 					if(oldValue && oldValue != ''){
 						backend.debug('updating tag');
 						backend.updateAuthorizationTag(oldValue, newValue, module.exports.name);

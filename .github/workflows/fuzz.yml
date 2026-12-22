@@ -67,7 +67,8 @@ jobs:
           args=(-max_total_time="$secs" -artifact_prefix=artifacts/)
           if [ "$TARGET" != fuzz_messages ]; then args+=("-dict=$DRIVER_DIR/fuzz/frame.dict"); fi
           mkdir -p corpus-work artifacts
-          ./build-fuzz/"$TARGET" corpus-work "$DRIVER_DIR/fuzz/corpus/$TARGET" "${args[@]}"
+          python3 "$DRIVER_DIR/fuzz/seeds.py" seed-corpus
+          ./build-fuzz/"$TARGET" corpus-work "seed-corpus/$TARGET" "${args[@]}"
       - name: Save corpus
         if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

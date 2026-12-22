@@ -1,22 +1,22 @@
 #ifndef FUZZ_COMMON_H
 #define FUZZ_COMMON_H
 
-#include <cstdio>
+#include <array>
 #include <cstdlib>
 #include <cstring>
+#include <iostream>
+#include <source_location>
 
 #include "framing.h"
 #include "packetqueue.h"
 
-// Oracle failure: print and abort so libFuzzer records the input.
-#define FUZZ_CHECK(cond)                                                      \
-  do {                                                                        \
-    if (!(cond)) {                                                            \
-      std::fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__,   \
-                   #cond);                                                    \
-      std::abort();                                                           \
-    }                                                                         \
-  } while (0)
+// Oracle failure: report where and abort so libFuzzer records the input.
+inline void FuzzCheck(bool ok, const std::source_location& where = std::source_location::current()) {
+  if (!ok) {
+    std::cerr << where.file_name() << ':' << where.line() << ": check failed\n";
+    std::abort();
+  }
+}
 
 inline bool SamePacket(const Packet& a, const Packet& b) {
   return a.TransID() == b.TransID() && a.SrcAddr() == b.SrcAddr() &&
@@ -26,23 +26,19 @@ inline bool SamePacket(const Packet& a, const Packet& b) {
 }
 
 // Encodes packet as a frame and decodes it with a fresh decoder; the frame
-// must decode to exactly one FRAME_OK, on its last byte, equal to packet.
+// must decode to exactly one FrameStatus::Ok, on its last byte, equal to packet.
 inline void CheckRoundTrip(const Packet& packet) {
-  byte frame[MAX_ESCAPED_SIZE + 2];
-  uint8_t n = EncodeFrame(packet, frame);
-  FUZZ_CHECK(n == packet.EscapedSize() + 2);
-  FUZZ_CHECK(n <= sizeof(frame));
+  std::array<byte, MAX_ESCAPED_SIZE + 2> frame{};
+  uint8_t n = EncodeFrame(packet, frame.data());
+  FuzzCheck(n == packet.EscapedSize() + 2);
+  FuzzCheck(n <= frame.size());
   FrameDecoder decoder;
   Packet decoded;
   for (uint8_t i = 0; i < n; i++) {
     FrameStatus status = decoder.Push(frame[i], &decoded);
-    if (i + 1 < n) {
-      FUZZ_CHECK(status == FRAME_PENDING);
-    } else {
-      FUZZ_CHECK(status == FRAME_OK);
-    }
+    FuzzCheck(status == (i + 1 < n ? FrameStatus::Pending : FrameStatus::Ok));
   }
-  FUZZ_CHECK(SamePacket(packet, decoded));
+  FuzzCheck(SamePacket(packet, decoded));
 }
 
 #endif

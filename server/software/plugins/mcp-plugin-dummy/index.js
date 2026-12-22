@@ -1,4 +1,4 @@
-var backend = require('../../backend.js');
+const backend = require('../../backend.js');
 
 function getClientOptions(client){
 	return backend.regroup(client.plugins[module.exports.name].options, 'name', 'value');
@@ -45,7 +45,7 @@ module.exports = {
 			}],
 			'execute': function(parameters, client, callback){
 				backend.getPluginOptions(module.exports.name, function(pluginOptions){
-					var clientOptions = getClientOptions(client);
+					const clientOptions = getClientOptions(client);
 					backend.log('Dummy client action: Bar');
 					backend.log('     Plugin option : ' + pluginOptions['Plugin option']);
 					backend.log('     Client option : ' + clientOptions['Client option']);

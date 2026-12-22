@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 # -*- coding: utf-8 -*-
 '''
 MakeICT/Bluebird Arthouse Electronic Door Entry
@@ -11,11 +11,10 @@ Authors:
 	Christian Kindel <iceman81292@gmail.com>
 '''
 
-import os
-import signal, time, subprocess, argparse, logging, logging.config
+import argparse
 from backend import backend
 from get_user import getUser
-from cli_helper import *
+from cli_helper import putMessage, getInput, severity
 
 def rmUser(user=None):
 	user = getUser(user)

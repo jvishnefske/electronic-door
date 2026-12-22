@@ -1,3 +1,7 @@
+alarm_scripts:
+    arm_away: /home/pi/code/makeictelectronicdoor/vista/arm-away.sh
+    disarm: /home/pi/code/makeictelectronicdoor/vista/disarm.sh
+
 logging:
     version: 1
 

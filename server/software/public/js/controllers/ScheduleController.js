@@ -73,32 +73,32 @@ app.controller('schedulerCtrl', function($scope, $http, ajaxChecker, pluginServi
 		});
 	};
 
+	function findJobAction(job){
+		if(job.clientID){
+			return $scope.clientActions.find(function(action){
+				return action.name == job.action && action.client.clientID == job.clientID && action.plugin.pluginID == job.pluginID;
+			});
+		}
+		if(job.pluginID){
+			return $scope.pluginActions.find(function(action){
+				return action.name == job.action && action.plugin.pluginID == job.pluginID;
+			});
+		}
+		return undefined;
+	}
+
 	$scope.determineJobActions = function(){
 		if(!pluginService.loaded || !clientService.loaded) return;
 		
-		for(var i=0; i<$scope.scheduledJobs.length; i++){
-			var job = $scope.scheduledJobs[i];
-			if(job.clientID){
-				for(var j=0; j<$scope.clientActions.length; j++){
-					var action = $scope.clientActions[j];
-					if(action.name == job.action && action.client.clientID == job.clientID && action.plugin.pluginID == job.pluginID){
-						$scope.setJobAction(job, action);
-						break;
-					}
-				}
-			}else if(job.pluginID){
-				for(var j=0; j<$scope.pluginActions.length; j++){
-					var action = $scope.pluginActions[j];
-					if(action.name == job.action && action.plugin.pluginID == job.pluginID){
-						$scope.setJobAction(job, action);
-						break;
-					}
-				}
+		$scope.scheduledJobs.forEach(function(job){
+			var action = findJobAction(job);
+			if(action){
+				$scope.setJobAction(job, action);
 			}
 			if(job.action){
 				job.action.parameters = job.parameters;
 			}
-		}
+		});
 	};
 	
 	$scope.deleteJob = function(job){

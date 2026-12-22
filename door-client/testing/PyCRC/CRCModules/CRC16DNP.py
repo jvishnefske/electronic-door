@@ -37,8 +37,8 @@ class CRC16DNP(object):
             crcValue   = low_byte | high_byte
 
             return crcValue
-        except Exception, e:
-            print "EXCEPTION(calculate): {}".format(e)
+        except Exception as e:
+            print("EXCEPTION(calculate): {}".format(e))
 
 
     def init_crc16dnp(self):

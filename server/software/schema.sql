@@ -151,16 +151,19 @@ CREATE TABLE IF NOT EXISTS "jobParameters" (
 	PRIMARY KEY("jobID", "parameterName")
 );
 
-INSERT INTO "users" ("firstName", "lastName", "email", "status", "passwordHash", "joinDate") VALUES ('Temporary', 'Administrator', 'admin@makeict.org', 'active', '$2a$08$iV9ABq9Y9o87IKJVAWAa8OvWEU5KORp5b5SIgcfTvnCKlzK/5u28G', EXTRACT('epoch' FROM current_timestamp));
+-- Seed accounts. The temporary administrator has no password here: setup.sh gives it a random one at install time.
+INSERT INTO users ("firstName", "lastName", "email", "status", "joinDate")
+	SELECT seed."firstName", seed."lastName", seed."email", 'active', EXTRACT(EPOCH FROM current_timestamp)
+	FROM (VALUES
+		('Temporary', 'Administrator', 'admin@makeict.org'),
+		('User 1', 'Test', 'test1@makeict.org'),
+		('User 2', 'Test', 'test2@makeict.org')
+	) AS seed("firstName", "lastName", "email");
 INSERT INTO "groups" ("name") VALUES ('administrators');
-INSERT INTO "userGroups" ("userID", "groupID") ( SELECT "userID", "groupID"	FROM "users" JOIN "groups" ON 1=1);
+INSERT INTO "userGroups" ("userID", "groupID") (SELECT "userID", "groupID" FROM "users" JOIN "groups" ON "users"."email" = 'admin@makeict.org');
 INSERT INTO "authorizationTags" ("name") VALUES ('mcp-web-admin');
 INSERT INTO "groupAuthorizationTags" ("groupID", "tagID") (SELECT "groupID", "tagID" FROM "authorizationTags" JOIN "groups" ON "authorizationTags".name = 'mcp-web-admin' AND groups.name = 'administrators');
 
-INSERT INTO users ("firstName", "lastName", "email", "status", "joinDate") VALUES 
-	('User 1', 'Test', 'test1@makeict.org', 'active', EXTRACT('epoch' FROM current_timestamp)),
-	('User 2', 'Test', 'test2@makeict.org', 'active', EXTRACT('epoch' FROM current_timestamp));
-
-INSERT INTO logs ("timestamp", "logType", "message") VALUES (EXTRACT('epoch' FROM current_timestamp), 'message', 'Database created');
+INSERT INTO logs ("timestamp", "logType", "message") VALUES (EXTRACT(EPOCH FROM current_timestamp), 'message', 'Database created');
 INSERT INTO clients ("clientID", "name") VALUES (1, 'Test client 1');
 INSERT INTO clients ("clientID", "name") VALUES (2, 'Test client 2');

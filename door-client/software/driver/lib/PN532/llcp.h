@@ -4,13 +4,13 @@
 
 #include "mac_link.h"
 
-#define LLCP_DEFAULT_TIMEOUT  20000
-#define LLCP_DEFAULT_DSAP     0x04
-#define LLCP_DEFAULT_SSAP     0x20
+constexpr uint16_t LLCP_DEFAULT_TIMEOUT = 20000;
+constexpr uint8_t LLCP_DEFAULT_DSAP = 0x04;
+constexpr uint8_t LLCP_DEFAULT_SSAP = 0x20;
 
 class LLCP {
 public:
-	LLCP(PN532Interface &interface) : link(interface) {
+	explicit LLCP(PN532Interface &interface) : link(interface) {
         headerBuf = link.getHeaderBuffer(&headerBufLen);
         ns = 0;
         nr = 0;
@@ -42,7 +42,7 @@ public:
     * @return   true    success
     *           false   failed
     */
-    bool write(const uint8_t *header, uint8_t hlen, const uint8_t *body = 0, uint8_t blen = 0);
+    bool write(const uint8_t *header, uint8_t hlen, const uint8_t *body = nullptr, uint8_t blen = 0);
 
     /**
     * @brief    read a  packet, the packet will be less than (255 - 2) bytes

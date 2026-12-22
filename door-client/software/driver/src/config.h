@@ -10,8 +10,8 @@
 #include "ring.h"
 #include "audio.h"
 
-#define CONFIG_VERSION  0x05
-#define MEM_ADDR_CONFIG 0x00
+constexpr uint8_t CONFIG_VERSION = 0x05;
+constexpr int MEM_ADDR_CONFIG = 0x00;
 
 struct configuration  {
   uint8_t configVersion;
@@ -27,7 +27,7 @@ struct configuration  {
 class Config
 {
   public:
-    Config();
+    Config() = default;
 
     void Init();
     void SetDebugPort(SoftwareSerial* dbgPort);
@@ -66,8 +66,8 @@ class Config
   private:
     void SetVersion(uint8_t);
 
-    SoftwareSerial* debugPort;
-    struct configuration currentConfig;
+    SoftwareSerial* debugPort = nullptr;
+    struct configuration currentConfig = {};
 };
 
 #endif
