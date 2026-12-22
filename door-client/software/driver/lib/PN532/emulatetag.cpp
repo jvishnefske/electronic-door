@@ -99,20 +99,27 @@ bool EmulateTag::emulate(const uint16_t tgInitAsTargetTimeout){
   tagWrittenByInitiator = false;
   currentFile = NONE;
 
-  uint8_t rwbuf[128];
-  for(;;){
-    const int16_t received = pn532.tgGetData(rwbuf, sizeof(rwbuf));
-    if(received < 0){
-      DMSG("tgGetData failed!\n");
-      break;
-    }
-    const uint8_t sendlen = handleApdu(rwbuf, static_cast<uint8_t>(received));
-    if(!pn532.tgSetData(rwbuf, sendlen)){
-      DMSG("tgSetData failed\n!");
-      break;
-    }
+  uint8_t rwbuf[APDU_BUFFER_SIZE];
+  bool sessionActive = true;
+  while(sessionActive){
+    sessionActive = exchangeApdu(rwbuf, sizeof(rwbuf));
   }
   pn532.inRelease();
+  return true;
+}
+
+// Receives one command APDU and sends its response; false once the reader has gone away.
+bool EmulateTag::exchangeApdu(uint8_t* rwbuf, uint8_t size){
+  const int16_t received = pn532.tgGetData(rwbuf, size);
+  if(received < 0){
+    DMSG("tgGetData failed!\n");
+    return false;
+  }
+  const uint8_t sendlen = handleApdu(rwbuf, static_cast<uint8_t>(received));
+  if(!pn532.tgSetData(rwbuf, sendlen)){
+    DMSG("tgSetData failed\n!");
+    return false;
+  }
   return true;
 }
 

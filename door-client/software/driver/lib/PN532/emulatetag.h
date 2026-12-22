@@ -21,7 +21,7 @@ typedef enum {COMMAND_COMPLETE, TAG_NOT_FOUND, FUNCTION_NOT_SUPPORTED, MEMORY_FA
 class EmulateTag{
 
 public:
-explicit EmulateTag(PN532Interface &interface) : pn532(interface), uidPtr(nullptr), tagWrittenByInitiator(false), tagWriteable(true), updateNdefCallback(nullptr), currentFile(NONE) { }
+explicit EmulateTag(PN532Interface &interface) : pn532(interface) { }
   
   bool init();
 
@@ -62,16 +62,17 @@ explicit EmulateTag(PN532Interface &interface) : pn532(interface), uidPtr(nullpt
 private:
   PN532 pn532;
   uint8_t ndef_file[NDEF_MAX_LENGTH];
-  uint8_t* uidPtr;
-  bool tagWrittenByInitiator;
-  bool tagWriteable;
-  void (*updateNdefCallback)(uint8_t *ndef, uint16_t length);
+  uint8_t* uidPtr = nullptr;
+  bool tagWrittenByInitiator = false;
+  bool tagWriteable = true;
+  void (*updateNdefCallback)(uint8_t *ndef, uint16_t length) = nullptr;
 
   enum tag_file { NONE, CC, NDEF };   // CC ... Compatibility Container
-  tag_file currentFile;
+  tag_file currentFile = NONE;
   uint8_t compatibilityContainer[COMPATIBILITY_CONTAINER_SIZE] = {};
 
   void buildCompatibilityContainer();
+  bool exchangeApdu(uint8_t* rwbuf, uint8_t size);
   uint8_t handleApdu(uint8_t* rwbuf, uint8_t received);
   uint8_t handleSelect(uint8_t* rwbuf);
   uint8_t handleReadBinary(uint8_t* rwbuf);
