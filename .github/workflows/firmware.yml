@@ -56,7 +56,7 @@ jobs:
           path: ~/.platformio
           key: pio-${{ runner.os }}-${{ env.PLATFORMIO_VERSION }}-${{ hashFiles('door-client/software/driver/platformio.ini') }}
       - name: Install PlatformIO
-        run: python -m pip install "platformio==${PLATFORMIO_VERSION}"
+        run: python -m pip install --only-binary ':all:' "platformio==${PLATFORMIO_VERSION}"
       - name: Build
         run: pio run -d "$DRIVER_DIR" -e uno
       - name: Collect binaries
