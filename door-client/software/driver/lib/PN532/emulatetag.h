@@ -14,12 +14,14 @@
 #include "PN532.h"
 
 constexpr uint16_t NDEF_MAX_LENGTH = 128;  // altough ndef can handle up to 0xfffe in size, arduino cannot.
+constexpr uint8_t COMPATIBILITY_CONTAINER_SIZE = 15;
+constexpr uint8_t APDU_BUFFER_SIZE = 128;
 typedef enum {COMMAND_COMPLETE, TAG_NOT_FOUND, FUNCTION_NOT_SUPPORTED, MEMORY_FAILURE, END_OF_FILE_BEFORE_REACHED_LE_BYTES} responseCommand;
 
 class EmulateTag{
 
 public:
-explicit EmulateTag(PN532Interface &interface) : pn532(interface), uidPtr(nullptr), tagWrittenByInitiator(false), tagWriteable(true), updateNdefCallback(nullptr) { }
+explicit EmulateTag(PN532Interface &interface) : pn532(interface), uidPtr(nullptr), tagWrittenByInitiator(false), tagWriteable(true), updateNdefCallback(nullptr), currentFile(NONE) { }
   
   bool init();
 
@@ -65,6 +67,15 @@ private:
   bool tagWriteable;
   void (*updateNdefCallback)(uint8_t *ndef, uint16_t length);
 
+  enum tag_file { NONE, CC, NDEF };   // CC ... Compatibility Container
+  tag_file currentFile;
+  uint8_t compatibilityContainer[COMPATIBILITY_CONTAINER_SIZE] = {};
+
+  void buildCompatibilityContainer();
+  uint8_t handleApdu(uint8_t* rwbuf, uint8_t received);
+  uint8_t handleSelect(uint8_t* rwbuf);
+  uint8_t handleReadBinary(uint8_t* rwbuf);
+  uint8_t handleUpdateBinary(uint8_t* rwbuf, uint8_t received);
   void setResponse(responseCommand cmd, uint8_t* buf, uint8_t* sendlen, uint8_t sendlenOffset = 0);
 };
 
