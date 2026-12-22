@@ -1,5 +1,5 @@
 // Based on https://github.com/josephwegner/node-session
-const crypto = require('crypto');
+const crypto = require('node:crypto');
 
 const DEBUG = false;
 const SESSION_MINUTES = 30;

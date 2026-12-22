@@ -31,7 +31,7 @@ function fixUnlockDuration(duration){
 
 function findClientOption(searchClient, optionName){
 	var plugin = searchClient.plugins[module.exports.name];
-	if(!plugin || !plugin.options){
+	if(!plugin?.options){
 		return undefined;
 	}
 	return plugin.options.find(function(pluginOption){

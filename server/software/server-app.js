@@ -1,4 +1,4 @@
-var fs = require('fs');
+var fs = require('node:fs');
 var restify = require('restify');
 var backend = require('./backend.js');
 var broadcaster = require('./broadcast.js');

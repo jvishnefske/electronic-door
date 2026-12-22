@@ -5,9 +5,9 @@
  * @TODO: transactions with commits/rollbacks
  **/ 
  
-var fs = require('fs');
+var fs = require('node:fs');
 var pg = require('pg');
-var path = require('path');
+var path = require('node:path');
 var bcrypt = require('bcrypt');
 var CronJob = require('cron').CronJob;
 var broadcaster = require('./broadcast.js');
@@ -202,7 +202,7 @@ function startLoadedPlugins(){
 
 // SQL condition for one user search term; any value it needs is appended to params.
 function userSearchCondition(searchTerm, params){
-	var term = searchTerm.toLowerCase().replace(/"/g, '');
+	var term = searchTerm.toLowerCase().replaceAll('"', '');
 	var separator = term.indexOf(':');
 	if(separator < 0){
 		params.push('%' + term + '%');
@@ -245,7 +245,7 @@ function splitFilterClauses(filters){
 		if(word === 'and'){
 			clauses.push([]);
 		}else{
-			clauses[clauses.length - 1].push(word);
+			clauses.at(-1).push(word);
 		}
 	});
 	return clauses;
@@ -280,7 +280,7 @@ function parseLogFilters(filters, params){
 	splitFilterClauses(String(filters)).forEach(function(words){
 		var column = words[0];
 		var operator = LOG_FILTER_OPERATORS[words[1]];
-		if(!Object.prototype.hasOwnProperty.call(LOG_FILTER_COLUMNS, column) || !operator){
+		if(!Object.hasOwn(LOG_FILTER_COLUMNS, column) || !operator){
 			return;
 		}
 		var term = words.slice(2).join(' ');
@@ -438,7 +438,7 @@ module.exports = {
 			}
 
 			if(searchTerms){
-				[].concat(searchTerms).forEach(function(searchTerm){
+				[searchTerms].flat().forEach(function(searchTerm){
 					sql += userSearchCondition(searchTerm, params);
 				});
 			}

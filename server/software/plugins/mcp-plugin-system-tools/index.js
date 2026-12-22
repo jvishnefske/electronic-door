@@ -1,7 +1,7 @@
 const backend = require('../../backend.js');
-const childProcess = require('child_process');
+const childProcess = require('node:child_process');
 const tmp = require('tmp');
-const fs = require('fs');
+const fs = require('node:fs');
 
 // Absolute paths, so that a changed PATH cannot swap in another program.
 const JOURNALCTL = '/bin/journalctl';

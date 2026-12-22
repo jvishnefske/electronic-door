@@ -1,8 +1,8 @@
 const backend = require('../../backend.js');
 
-const fs = require('fs');
+const fs = require('node:fs');
 const tmp = require('tmp');
-const childProcess = require('child_process');
+const childProcess = require('node:child_process');
 const google = require('googleapis');
 
 const PLUGIN_NAME = 'Google Drive Backup';
@@ -42,7 +42,7 @@ function reportFailure(step, error, stderr){
 function backupFileName(){
 	const tzoffset = (new Date()).getTimezoneOffset() * 60000; // offset in milliseconds
 	const localISOTime = (new Date(Date.now() - tzoffset)).toISOString().slice(0, -1);
-	return localISOTime.replace(/T/, '_').replace(/:/g, '-').substring(0, 19) + '.sql.gz';
+	return localISOTime.replace('T', '_').replaceAll(':', '-').substring(0, 19) + '.sql.gz';
 }
 
 function dumpDatabase(dumpPath, done){

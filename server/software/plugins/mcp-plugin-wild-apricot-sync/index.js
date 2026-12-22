@@ -1,4 +1,4 @@
-const https = require('https');
+const https = require('node:https');
 const backend = require('../../backend.js');
 const broadcaster = require('../../broadcast.js');
 
