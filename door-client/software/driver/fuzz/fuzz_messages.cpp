@@ -1,5 +1,6 @@
 // Decodes arbitrary message payloads with every parser the firmware uses and
 // checks bounds and field values.
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -55,8 +56,8 @@ void CheckLightMode(const Message& msg, uint8_t offset) {
   FuzzCheck(mode.mode == p[0]);
   FuzzCheck(mode.color1 == PackColor(p[1], p[2], p[3]));
   FuzzCheck(mode.color2 == PackColor(p[4], p[5], p[6]));
-  FuzzCheck(mode.period == ((p[7] << 8) | p[8]));
-  FuzzCheck(mode.duration == ((p[9] << 8) | p[10]));
+  FuzzCheck(mode.period == p[7] * 256 + p[8]);
+  FuzzCheck(mode.duration == p[9] * 256 + p[10]);
 }
 
 // Text decoding with one capacity from 0 to one more than a full payload.
@@ -71,7 +72,7 @@ void CheckLcdText(const Message& msg, uint8_t capacity) {
   FuzzCheck(n < capacity);
   FuzzCheck(n <= msg.length);
   FuzzCheck(text[n] == '\0');
-  FuzzCheck(std::strlen(text.data()) == n);
+  FuzzCheck(std::find(text.begin(), text.end(), '\0') == text.begin() + n);
   FuzzCheck(std::memcmp(text.data(), msg.payload, n) == 0);
 }
 

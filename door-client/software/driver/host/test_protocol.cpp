@@ -100,7 +100,7 @@ static void TestOversizedPayloadRefused() {
 
 static void TestOverflowThenRecover() {
   // The old decoder kept writing past its 64 byte buffer.
-  std::vector<byte> stream = {B_START};
+  std::vector stream = {B_START};
   stream.insert(stream.end(), 200, 0x11);
   stream.push_back(B_STOP);
   Packet good(0x01, nullptr, 0);
@@ -126,17 +126,18 @@ static void TestLengthByteChecked() {
 }
 
 static void TestBadCrcShortAndDiscard() {
+  using enum FrameStatus;
   Packet good(0x02, nullptr, 0);
   good.SetCRC(good.ComputeCRC() ^ 1);
   std::vector<byte> bad = Encode(good);
   FrameDecoder decoder;
   Packet p;
   std::vector<FrameStatus> r = Feed(decoder, bad, &p);
-  Check(r.size() == 1 && r[0] == FrameStatus::BadCrc);
+  Check(r.size() == 1 && r[0] == BadCrc);
   r = Feed(decoder, {B_START, 1, 2, B_STOP}, &p);
-  Check(r.size() == 1 && r[0] == FrameStatus::TooShort);
+  Check(r.size() == 1 && r[0] == TooShort);
   r = Feed(decoder, {B_START, 1, 2, B_START}, &p);
-  Check(r.size() == 1 && r[0] == FrameStatus::Discarded);
+  Check(r.size() == 1 && r[0] == Discarded);
   r = Feed(decoder, {B_STOP, B_STOP}, &p);  // finishes the 0 byte frame quietly
   Check(r.empty());
 }

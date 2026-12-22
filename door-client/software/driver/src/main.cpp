@@ -65,9 +65,19 @@ void watchdogSetup()  {
   sei();
 }
 
+// Last seen state of the input switches.
+struct InputStates  {
+  bool alarmButton = false;
+#ifdef MOD_DOOR_SWITCH
+  bool doorState = false;
+#else
+  bool doorState = true;
+#endif
+  bool doorBell = true;
+};
+
 class DoorClient  {
   public:
-    DoorClient();
     void Setup();
     void Loop();
 
@@ -87,54 +97,27 @@ class DoorClient  {
     void UnlockDoor(const Message& msg);
     void QueueInputChange(byte function, bool value);
 
-    SoftwareSerial dbgPort;
-    SoftwareSerial* debugPort;    // used by the LOG_* macros
+    SoftwareSerial dbgPort{SSerialRX, SSerialTX};
+    SoftwareSerial* debugPort = &dbgPort;    // used by the LOG_* macros
     Reader card_reader;
-    rs485 bus;
-    Ring statusRing;
-    Audio speaker;
-    Strike doorLatch;
+    rs485 bus{SSerialTxControl};
+    Ring statusRing{RING_PIN, NUMPIXELS};
+    Audio speaker{SPEAKER_PIN};
+    Strike doorLatch{LATCH_PIN};
     Config conf;
-    SuperSerial superSerial;
+    SuperSerial superSerial{&bus, ADDR_CLIENT_DEFAULT};
     LCD readout;
 
-    bool alarmButton;
-    bool doorState;
-    bool doorBell;
-    uint32_t lastIDSend;
-    uint32_t lastHeartBeat;
-    uint32_t lastRead;
-    State state;
-    State lastState;
-    uint8_t lastuid[SENT_UID_LENGTH];
-    uint8_t readFailures;
-    uint8_t loopCount;
+    InputStates inputs;
+    uint32_t lastIDSend = 0;
+    uint32_t lastHeartBeat = 0;
+    uint32_t lastRead = 0;
+    State state = State::Initializing;
+    State lastState = State::Unknown;
+    uint8_t lastuid[SENT_UID_LENGTH] = {0};
+    uint8_t readFailures = 0;
+    uint8_t loopCount = 0;
 };
-
-DoorClient::DoorClient()
-  : dbgPort(SSerialRX, SSerialTX),
-    debugPort(&dbgPort),
-    bus(SSerialTxControl),
-    statusRing(RING_PIN, NUMPIXELS),
-    speaker(SPEAKER_PIN),
-    doorLatch(LATCH_PIN),
-    superSerial(&bus, ADDR_CLIENT_DEFAULT),
-    alarmButton(false),
-#ifdef MOD_DOOR_SWITCH
-    doorState(false),
-#else
-    doorState(true),
-#endif
-    doorBell(true),
-    lastIDSend(0),
-    lastHeartBeat(0),
-    lastRead(0),
-    state(State::Initializing),
-    lastState(State::Unknown),
-    lastuid{0},
-    readFailures(0),
-    loopCount(0)  {
-}
 
 void DoorClient::Setup()  {
   // Initialize debug port and pass references
@@ -159,7 +142,7 @@ void DoorClient::Setup()  {
   pinMode(DOOR_BELL_PIN, INPUT_PULLUP);
 
   #ifdef MOD_DOOR_SWITCH
-  doorState = digitalRead(DOOR_SWITCH_PIN);
+  inputs.doorState = digitalRead(DOOR_SWITCH_PIN);
   #endif
 
   doorLatch.Lock();  // In case the program crashed, make sure door doesn't stay unlocked
@@ -255,7 +238,7 @@ void DoorClient::RunReady(uint32_t currentMillis)  {
 
 // Returns false when contact with the server was lost; the rest of that loop pass is then skipped.
 bool DoorClient::RunWaitSend(uint32_t currentMillis)  {
-  if (!doorState && !doorLatch.HoldingOpen() && !doorLatch.Locked())  {
+  if (!inputs.doorState && !doorLatch.HoldingOpen() && !doorLatch.Locked())  {
     LOG_DEBUG(F("Door opened, re-latching\r\n"));
     doorLatch.Lock();
   }
@@ -513,7 +496,7 @@ void DoorClient::UnlockDoor(const Message& msg)  {
     LOG_INFO(F("Unlock without duration ignored\r\n"));
     return;
   }
-  if (doorState)  {
+  if (inputs.doorState)  {
     LOG_DEBUG(F("Unlocking for "));
     LOG_DEBUG(seconds);
     LOG_DEBUG(F(" seconds.\r\n"));
@@ -532,30 +515,30 @@ void DoorClient::QueueInputChange(byte function, bool value)  {
 }
 
 void DoorClient::CheckInputs()  {
-  if(digitalRead(ALARM_BUTTON_PIN) != alarmButton)  {
-    alarmButton = !alarmButton;
-    if (alarmButton)  {
+  if(digitalRead(ALARM_BUTTON_PIN) != inputs.alarmButton)  {
+    inputs.alarmButton = !inputs.alarmButton;
+    if (inputs.alarmButton)  {
       LOG_INFO(F("Arm Alarm Button Pressed\r\n"));
-      QueueInputChange(F_ALARM_BUTTON, alarmButton);
+      QueueInputChange(F_ALARM_BUTTON, inputs.alarmButton);
     }
     return;
   }
 
   #ifdef MOD_DOOR_SWITCH
-  if(digitalRead(DOOR_SWITCH_PIN) != doorState)  {
+  if(digitalRead(DOOR_SWITCH_PIN) != inputs.doorState)  {
     LOG_INFO(F("Door State Changed\r\n"));
-    doorState = !doorState;
-    QueueInputChange(F_DOOR_STATE, doorState);
+    inputs.doorState = !inputs.doorState;
+    QueueInputChange(F_DOOR_STATE, inputs.doorState);
     return;
   }
   #endif
 
   #ifdef MOD_DOORBELL
-  if(digitalRead(DOOR_BELL_PIN) != doorBell)  {
-    doorBell = !doorBell;
-    if (doorBell)  {
+  if(digitalRead(DOOR_BELL_PIN) != inputs.doorBell)  {
+    inputs.doorBell = !inputs.doorBell;
+    if (inputs.doorBell)  {
       LOG_INFO(F("Door Bell Pressed\r\n"));
-      QueueInputChange(F_DOOR_BELL, doorBell);
+      QueueInputChange(F_DOOR_BELL, inputs.doorBell);
 
       //Temporary hard-coded doorbell
       struct tune testA = {26, {0x35,0x00,0x35,0x00,0x35,0x00,0x31,0x00,0x35,0x00,0x38,0x00,0x20},

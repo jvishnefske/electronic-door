@@ -12,7 +12,7 @@ const api = {
 			api.apiKey = settings['API key'];
 			api.accountID = settings['Account ID'];
 
-			var options = {
+			const options = {
 				'method': 'POST',
 				'hostname': 'oauth.wildapricot.org',
 				'path': '/auth/token',
@@ -22,15 +22,15 @@ const api = {
 				},
 			};
 			
-			var keyJSON = '';
-			var req = https.request(options, function(response){
+			let keyJSON = '';
+			const req = https.request(options, function(response){
 				
 				response.on('data', function(d){
 					keyJSON += d;
 				});
 				
 				response.on('end', function(){
-					var tokenData = JSON.parse(keyJSON);
+					const tokenData = JSON.parse(keyJSON);
 					api.token = tokenData.access_token;
 					next(api.token);
 				});
@@ -43,7 +43,7 @@ const api = {
 	send: function(url, method, data, next){
 		if (typeof method === 'undefined') { method = 'GET'; }
 
-		var options = {
+		const options = {
 			'method': method,
 			'hostname': 'api.wildapricot.org',
 			'path': '/v2/accounts/' + this.accountID + '/' + url,
@@ -54,8 +54,8 @@ const api = {
 			},
 		};
 
-		var responseBody = '';
-		var req = https.request(options, function(response){			
+		let responseBody = '';
+		const req = https.request(options, function(response){			
 			response.on('data', function(d){
 				responseBody += d;
 			});

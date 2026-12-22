@@ -3,7 +3,7 @@
 
 
 // initialize the serial port connected to the RS485 adapter
-rs485::rs485 (uint8_t serial_dir) : serDir(serial_dir), debugPort(nullptr), lastRcv(0) {
+rs485::rs485 (uint8_t serial_dir) : serDir(serial_dir) {
   LOG_DUMP(F("rs485::rs485()\r\n"));
   pinMode(serial_dir, OUTPUT);
   digitalWrite(serial_dir, RS485Receive);  // Init Transceiver   

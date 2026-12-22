@@ -33,8 +33,8 @@ class rs485 {
   private:
     uint8_t CheckEcho(const uint8_t* data, uint8_t len);
     uint8_t serDir;
-    SoftwareSerial* debugPort;
-    unsigned long lastRcv;
+    SoftwareSerial* debugPort = nullptr;
+    unsigned long lastRcv = 0;
 };
 
 #endif

@@ -67,9 +67,9 @@ class InterfaceControl(object):
 		while loops < 1:
 			if self.PN532:
 				result = subprocess.run([NFC_READ], stdout=subprocess.PIPE, text=True, check=False)
-				nfcID = result.stdout.strip()
-				if nfcID:
-					return nfcID
+				nfc_id = result.stdout.strip()
+				if nfc_id:
+					return nfc_id
 			else:
 				# Scan for cards    
 				(status, _) = self.nfc.MFRC522_Request(self.nfc.PICC_REQIDL)

@@ -1,8 +1,9 @@
 #!/bin/bash
 
 confirm() {
+	local question="$1"
 	local response
-	read -r -p "$1 [Y/n]: " response
+	read -r -p "$question [Y/n]: " response
 	[[ -z "$response" || "$response" == "Y" || "$response" == "y" ]]
 }
 

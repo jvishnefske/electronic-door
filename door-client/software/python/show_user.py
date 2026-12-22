@@ -36,7 +36,7 @@ def filter_users(users, filters):
 	return users
 
 def showUser(userID=None, email=None, filters=None, getAll=False):
-	userTable = PrettyTable(FIELD_ORDER)
+	user_table = PrettyTable(FIELD_ORDER)
 	if getAll or filters:
 		try:
 			users = filter_users(list(backend.getAllUsers()), filters or {})
@@ -47,8 +47,8 @@ def showUser(userID=None, email=None, filters=None, getAll=False):
 		user = getUser(search, confirm=not search)
 		users = [user] if user else []
 	for user in users:
-		userTable.add_row([user[field] for field in FIELD_ORDER])
-	print(userTable)
+		user_table.add_row([user[field] for field in FIELD_ORDER])
+	print(user_table)
 	return 0
 
 if __name__ == "__main__":

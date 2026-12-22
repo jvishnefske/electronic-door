@@ -24,14 +24,14 @@ def showAllLogs(filters=None):
 		putMessage('Invalid filter string', level=severity.ERROR)
 		return
 	logs = logs[1]
-	fieldOrder = ['logID', 'timestamp', 'logType', 'userID', 'rfid', 'message']
+	field_order = ['logID', 'timestamp', 'logType', 'userID', 'rfid', 'message']
 
-	logTable = PrettyTable(fieldOrder)
+	log_table = PrettyTable(field_order)
 
 	for log in logs:
-		logTable.add_row([log[field] for field in fieldOrder])
+		log_table.add_row([log[field] for field in field_order])
 
-	print(logTable)
+	print(log_table)
 
 if __name__ == 	"__main__":
 	parser = argparse.ArgumentParser(description='Show a user from the MakeICT database.')

@@ -20,7 +20,7 @@ enum class FrameStatus : uint8_t  {
 // where B_START, B_STOP and B_ESCAPE inside the frame are preceded by B_ESCAPE.
 class FrameDecoder  {
   public:
-    FrameDecoder();
+    FrameDecoder() = default;
     void Reset();
     // *out is only meaningful when FrameStatus::Ok is returned.
     FrameStatus Push(byte b, Packet* out);
@@ -28,10 +28,10 @@ class FrameDecoder  {
   private:
     FrameStatus Finish(Packet* out);
 
-    byte buffer[MAX_PACKET_SIZE];
-    uint8_t index;
-    bool escaping;
-    bool overflow;
+    byte buffer[MAX_PACKET_SIZE] = {};
+    uint8_t index = 0;
+    bool escaping = false;
+    bool overflow = false;
 };
 
 // Writes B_START, the escaped packet and B_STOP to array, which must hold

@@ -162,14 +162,15 @@ function mergeInstalledPluginRecord(plugin, pluginList){
 	return true;
 }
 
+function onPluginInstalled(installedPlugin){
+	installedPlugin.onInstall();
+}
+
 function installNewPlugin(plugin){
-	var onInstalled = function(installedPlugin){
-		installedPlugin.onInstall();
-	};
 	if(plugin.clientDetails){
-		module.exports.installClientPlugin(plugin, onInstalled);
+		module.exports.installClientPlugin(plugin, onPluginInstalled);
 	}else{
-		module.exports.installPlugin(plugin, onInstalled);
+		module.exports.installPlugin(plugin, onPluginInstalled);
 	}
 }
 
@@ -234,6 +235,22 @@ function userSearchCondition(searchTerm, params){
 	return '';
 }
 
+// Splits "a eq x and b eq y" into [["a", "eq", "x"], ["b", "eq", "y"]] at each word "and".
+function splitFilterClauses(filters){
+	var clauses = [[]];
+	filters.split(/\s/).forEach(function(word){
+		if(word === ''){
+			return;
+		}
+		if(word === 'and'){
+			clauses.push([]);
+		}else{
+			clauses[clauses.length - 1].push(word);
+		}
+	});
+	return clauses;
+}
+
 // Columns the log view may filter on, with the table each one lives in.
 var LOG_FILTER_COLUMNS = {
 	'firstName': 'users',
@@ -260,8 +277,7 @@ function parseLogFilters(filters, params){
 		return [];
 	}
 	var conditions = [];
-	String(filters).split(/\s+and\s+/).forEach(function(clause){
-		var words = clause.trim().split(/\s+/);
+	splitFilterClauses(String(filters)).forEach(function(words){
 		var column = words[0];
 		var operator = LOG_FILTER_OPERATORS[words[1]];
 		if(!Object.prototype.hasOwnProperty.call(LOG_FILTER_COLUMNS, column) || !operator){

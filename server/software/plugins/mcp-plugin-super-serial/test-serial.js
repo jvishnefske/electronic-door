@@ -68,8 +68,7 @@ function unescapeBytes(bytes){
 // Escapes every flag byte between the START and END markers.
 function escapeFrame(frame){
 	const escaped = [frame[0]];
-	frame.slice(1, -1).forEach(function(value){
-		const byte = value || 0;
+	frame.slice(1, -1).forEach(function(byte = 0){
 		if(isSerialFlag(byte)){
 			escaped.push(SERIAL_FLAGS['ESCAPE']);
 		}

@@ -62,10 +62,10 @@ def prompt_tags(user):
 	'''
 	while True:
 		putMessage("Enter '-' to delete stored tags.")
-		userInput = getInput("Tags", ", ".join(user['tags']) if user else '')
-		if userInput is None or userInput == '-':
-			return '' if userInput == '-' else None
-		tags = [x.strip() for x in userInput.split(',') if x != '']
+		user_input = getInput("Tags", ", ".join(user['tags']) if user else '')
+		if user_input is None or user_input == '-':
+			return '' if user_input == '-' else None
+		tags = [x.strip() for x in user_input.split(',') if x != '']
 		invalid = [tag for tag in tags if tag not in validTags]
 		for tag in invalid:
 			putMessage("Invalid tag '{:s}'".format(tag), level=severity.ERROR)
@@ -77,16 +77,16 @@ def prompt_password():
 	password = getInput("Password", password=True)
 	if not password:
 		return password
-	confirmPassword = getInput("Confirm password", password=True)
-	while password != confirmPassword:
+	confirm_password = getInput("Confirm password", password=True)
+	while password != confirm_password:
 		putMessage("Passwords do not match", level=severity.ERROR)
 		password = getInput("Password", password=True)
-		confirmPassword = getInput("Confirm password", password=True)
+		confirm_password = getInput("Confirm password", password=True)
 	return password
 
-def find_user_to_edit(userID, email):
-	if userID or email:
-		return getUser(userID if userID else email, confirm=False)
+def find_user_to_edit(user_id, email):
+	if user_id or email:
+		return getUser(user_id if user_id else email, confirm=False)
 	return None
 
 def editUser(userID=None, email=None, firstName=None, lastName=None, status=None, tags=None, password=None):

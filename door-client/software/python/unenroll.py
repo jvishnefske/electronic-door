@@ -19,7 +19,7 @@ from backend import backend
 from cli_helper import putMessage, getInput, severity
 from get_user import getUser
 
-def unenroll(user=None, nfcID=None):
+def unenroll(user=None, nfc_id=None):
 	user = getUser(user, not user)
 	if not user:
 		return
@@ -29,9 +29,9 @@ def unenroll(user=None, nfcID=None):
 	else:
 		putMessage("Found {:d} NFC card{:s}.".format(
 			    len(user['rfids']), 's' if len(user['rfids']) > 1 else ''))
-	if nfcID in user['rfids']:
-		backend.unenroll(user['userID'], nfcID)
-		putMessage('Removed key {:}'.format(nfcID), level=severity.OK)
+	if nfc_id in user['rfids']:
+		backend.unenroll(user['userID'], nfc_id)
+		putMessage('Removed key {:}'.format(nfc_id), level=severity.OK)
 		return
 	for rfid in user['rfids']:
 		if getInput("Remove NFC key with UID = {:s}?".format(rfid), options=['y','n']) == 'y':

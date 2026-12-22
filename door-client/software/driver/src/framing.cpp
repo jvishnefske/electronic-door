@@ -1,8 +1,5 @@
 #include "framing.h"
 
-FrameDecoder::FrameDecoder() : buffer{}, index(0), escaping(false), overflow(false)  {
-}
-
 void FrameDecoder::Reset()  {
   this->index = 0;
   this->escaping = false;

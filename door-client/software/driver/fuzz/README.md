@@ -10,13 +10,13 @@ with ASan and UBSan (`host/CMakeLists.txt`, `-DDOOR_FUZZ=ON`).
 | `fuzz_messages` | function byte + payload | address, tune, light pattern, unlock time and LCD text decoders stay in bounds and return the payload's values |
 
 Seeds are kept as hex text in `seeds/<target>/*.hex` (frames include one captured
-from the legacy server's test script); `python3 seeds.py DIR` writes them out as
-binary inputs under `DIR/<target>/`. `frame.dict` holds the reserved frame bytes.
+from the legacy server's test script); `python3 seeds.py` writes them out as
+binary inputs under `seed-corpus/<target>/` in the current directory. `frame.dict` holds the reserved frame bytes.
 
 ```sh
 CXX=clang++ cmake -S host -B build-fuzz -DDOOR_FUZZ=ON && cmake --build build-fuzz
-python3 fuzz/seeds.py build-fuzz/seeds
-mkdir -p work && ./build-fuzz/fuzz_frame_decoder work build-fuzz/seeds/fuzz_frame_decoder \
+python3 fuzz/seeds.py
+mkdir -p work && ./build-fuzz/fuzz_frame_decoder work seed-corpus/fuzz_frame_decoder \
   -dict=fuzz/frame.dict -max_total_time=60
 ```
 

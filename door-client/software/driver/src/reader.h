@@ -5,8 +5,6 @@
 #include "definitions.h"
 #include "utils.h"
 
-// ISO 14443A UIDs are 4, 7 or 10 bytes; poll() needs room for the longest.
-constexpr uint8_t UID_BUFFER_SIZE = 10;
 #include <SoftwareSerial.h>
 
 #include <SPI.h>
@@ -21,6 +19,9 @@ constexpr uint8_t UID_BUFFER_SIZE = 10;
 #ifdef READER_RC522
 #include "MFRC522.h"
 #endif
+
+// ISO 14443A UIDs are 4, 7 or 10 bytes; poll() needs room for the longest.
+constexpr uint8_t UID_BUFFER_SIZE = 10;
 
 class Reader {
   public:

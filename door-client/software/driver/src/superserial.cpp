@@ -1,20 +1,6 @@
 #include "superserial.h"
 
-// Retry settings (not yet configurable from the server).
-constexpr uint8_t RETRY_TIMEOUT_MS = 100;
-constexpr uint8_t MAX_RETRIES = 3;
-
-SuperSerial::SuperSerial (rs485* b, byte addr)
-  : newMessage(false),
-    dataQueued(false),
-    currentTransaction(0),
-    lastPacketSend(0),
-    retryTimeout(RETRY_TIMEOUT_MS),
-    maxRetries(MAX_RETRIES),
-    retryCount(0),
-    bus(b),
-    deviceAddress(addr),
-    debugPort(nullptr)  {
+SuperSerial::SuperSerial (rs485* b, byte addr) : bus(b), deviceAddress(addr)  {
   LOG_DUMP(F("SuperSerial::SuperSerial()\r\n"));
   this->responsePacket.SetDestAddr(ADDR_MASTER);
   this->responsePacket.SetSrcAddr(this->deviceAddress);

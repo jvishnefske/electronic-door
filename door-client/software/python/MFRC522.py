@@ -166,9 +166,9 @@ class MFRC522:
   def MFRC522_ToCard(self,command,sendData):
     backData = []
     backLen = 0
-    irqEn, waitIRq = self._interrupt_masks(command)
+    irq_en, wait_irq = self._interrupt_masks(command)
     
-    self.Write_MFRC522(self.CommIEnReg, irqEn|0x80)
+    self.Write_MFRC522(self.CommIEnReg, irq_en|0x80)
     self.ClearBitMask(self.CommIrqReg, 0x80)
     self.SetBitMask(self.FIFOLevelReg, 0x80)
     
@@ -182,14 +182,14 @@ class MFRC522:
     if command == self.PCD_TRANSCEIVE:
       self.SetBitMask(self.BitFramingReg, 0x80)
     
-    polls_left, n = self._wait_for_interrupt(waitIRq)
+    polls_left, n = self._wait_for_interrupt(wait_irq)
     
     self.ClearBitMask(self.BitFramingReg, 0x80)
   
     if polls_left == 0 or (self.Read_MFRC522(self.ErrorReg) & 0x1B) != 0x00:
       return (self.MI_ERR, backData, backLen)
 
-    status = self.MI_NOTAGERR if n & irqEn & 0x01 else self.MI_OK
+    status = self.MI_NOTAGERR if n & irq_en & 0x01 else self.MI_OK
     if command == self.PCD_TRANSCEIVE:
       backLen, backData = self._received_bits_and_bytes()
 

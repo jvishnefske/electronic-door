@@ -28,7 +28,7 @@ bool ParseTune(const Message& msg, uint8_t offset, struct tune* out)  {
   if (msg.length < offset)  {
     return false;
   }
-  uint8_t count = (uint8_t)((msg.length - offset) / 2);
+  auto count = static_cast<uint8_t>((msg.length - offset) / 2);
   if (count > TUNE_MAX_NOTES)  {
     return false;
   }

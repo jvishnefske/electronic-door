@@ -6,22 +6,8 @@
 Ring::Ring (uint8_t LED_pin, uint8_t number_of_LEDs)
   : num_LEDs(number_of_LEDs),
     pin(LED_pin),
-    mode(M_SAME),
     pixels(number_of_LEDs, LED_pin, NEO_GRB + NEO_KHZ800),
-    last_change(millis()),
-    color1(0),
-    color2(0),
-    dim{0, 0, 0},
-    period(0),
-    index(0),
-    state(0),
-    tempMode(M_SAME),
-    tempDuration(0),
-    tempStarted(0),
-    tempColor1(0),
-    tempColor2(0),
-    tempPeriod(0),
-    tempIndex(0)  {
+    last_change(millis())  {
   pixels.begin(); // This initializes the NeoPixel library.
 }
 

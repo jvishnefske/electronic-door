@@ -1,7 +1,6 @@
 #include "strike.h"
 
-Strike::Strike(byte sPin)
-  : strikePin(sPin), locked(true), holdingOpen(false), unlockTime(0), unlockDuration(0)  {
+Strike::Strike(byte sPin) : strikePin(sPin)  {
   pinMode(strikePin, OUTPUT);
 }
 

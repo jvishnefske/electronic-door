@@ -248,12 +248,12 @@ class MySQLBackend(object):
 		cursor.execute(USER_LOOKUP_QUERIES[key], (value,))
 		user = cursor.fetchone()
 		if user is not None:
-			self._addTagsAndKeys(cursor, user)
+			self._add_tags_and_keys(cursor, user)
 		cursor.close()
 		self.db.commit()
 		return user
 
-	def _addTagsAndKeys(self, cursor, user):
+	def _add_tags_and_keys(self, cursor, user):
 		cursor.execute(USER_TAGS_QUERY, (user['userID'],))
 		user['tags'] = [tag['tag'] for tag in cursor.fetchall()]
 		cursor.execute(USER_KEYS_QUERY, (user['userID'],))
@@ -304,12 +304,12 @@ class MySQLBackend(object):
 		'''
 		cursor = self.db.cursor()
 		cursor.execute('''SELECT * FROM users''')
-		userList = cursor.fetchall()
-		for user in userList:
-			self._addTagsAndKeys(cursor, user)
+		user_list = cursor.fetchall()
+		for user in user_list:
+			self._add_tags_and_keys(cursor, user)
 		cursor.close()
 		self.db.commit()
-		return userList
+		return user_list
 	
 	def updateUser(self, userID, email=None, firstName=None, lastName=None, tags=None, status=None, password=None):
 		'''

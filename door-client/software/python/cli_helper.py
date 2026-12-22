@@ -66,18 +66,18 @@ def getInput(prompt, default=None, options=None, password=False):
 			width-= len(suggestion)
 		formatString = '''{:<''' + str(width) + '''s}{:s}: '''
 		fullPrompt = formatString.format(prompt, suggestion)
-		userInput = (input(fullPrompt).lower().strip() if not password
+		user_input = (input(fullPrompt).lower().strip() if not password
 			     else getpass(fullPrompt))
 		readline.clear_history()
-		while (options) and (userInput not in options):
+		while (options) and (user_input not in options):
 			putMessage("Invalid option!",level = severity.ERROR)
-			userInput = (input(fullPrompt).lower().strip() if not password
+			user_input = (input(fullPrompt).lower().strip() if not password
 				     else getpass(fullPrompt))
 			
 			readline.clear_history()
 		readline.read_history_file(historyFile)
-		userInput = userInput if userInput else None
-		return userInput
+		user_input = user_input if user_input else None
+		return user_input
 	except KeyboardInterrupt:
 		readline.read_history_file(historyFile)
 		raise

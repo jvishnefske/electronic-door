@@ -5,7 +5,7 @@ app.controller('logCtrl', function($scope, $http, authenticationService, ajaxChe
 
 	$scope.loadLog = function(){
 		$scope.log = null;
-		var filters = [];
+		const filters = [];
 		if($scope.firstNameFilter)
 			filters.push("firstName+eq+" + $scope.firstNameFilter);
 		if($scope.lastNameFilter)
@@ -14,7 +14,7 @@ app.controller('logCtrl', function($scope, $http, authenticationService, ajaxChe
 			filters.push("logType+eq+" + $scope.logTypeFilter);
 		if($scope.messageFilter)
 			filters.push("message+eq+" + $scope.messageFilter);
-		var params = '$filter=' + filters.join("+and+");
+		let params = '$filter=' + filters.join("+and+");
 		params += "&$page=" + $scope.pageNumberBox;
 		console.log("log filter params: " + params);
 		$http.get('/api/log?'+params).success(function(response){

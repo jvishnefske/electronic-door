@@ -21,11 +21,11 @@ class Audio
 
   private:
     void StartNote() const;
-    SoftwareSerial* debugPort;
+    SoftwareSerial* debugPort = nullptr;
     byte audioPin;
-    boolean playing;
-    uint32_t currentNoteStartTime;
-    uint8_t noteIndex;
-    struct tune currentTune;
+    bool playing = false;
+    uint32_t currentNoteStartTime = 0;
+    uint8_t noteIndex = 0;
+    struct tune currentTune = {};
 };
 #endif

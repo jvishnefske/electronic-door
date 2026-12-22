@@ -23,6 +23,8 @@ private:
     boolean isReady();
     void writeFrame(const uint8_t *header, uint8_t hlen, const uint8_t *body = nullptr, uint8_t blen = 0);
     int8_t readAckFrame();
+    bool readFrameStart();
+    int16_t readFrame(uint8_t buf[], uint8_t len);
     
     inline void write(uint8_t data) {
         _spi->transfer(data);

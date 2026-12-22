@@ -46,8 +46,8 @@ class SuperSerial
     Message GetMessage();
 
   private:
-    bool newMessage;
-    bool dataQueued;
+    bool newMessage = false;
+    bool dataQueued = false;
 
     //Message/Packet Buffers
     FrameDecoder decoder;
@@ -55,15 +55,15 @@ class SuperSerial
     Packet queuedPacket;
     Packet responsePacket;
 
-    uint8_t currentTransaction;
-    uint32_t lastPacketSend;
-    uint8_t retryTimeout;
-    uint8_t maxRetries;
-    uint8_t retryCount;
+    uint8_t currentTransaction = 0;
+    uint32_t lastPacketSend = 0;
+    uint8_t retryTimeout = 100;   // ms (not yet configurable from the server)
+    uint8_t maxRetries = 3;
+    uint8_t retryCount = 0;
 
     rs485* bus;
     byte deviceAddress;
-    SoftwareSerial* debugPort;
+    SoftwareSerial* debugPort = nullptr;
     bool GetPacket();
     void SendPacket(Packet*);
     bool HandlePacket();

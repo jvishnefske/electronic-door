@@ -18,10 +18,10 @@ class Strike  {
     bool HoldingOpen();
   private:
     byte strikePin;
-    bool locked;
-    bool holdingOpen;
-    uint32_t unlockTime;
-    uint32_t unlockDuration;
+    bool locked = true;
+    bool holdingOpen = false;
+    uint32_t unlockTime = 0;
+    uint32_t unlockDuration = 0;
 };
 
 #endif
