@@ -39,7 +39,7 @@ class Ring {
     uint8_t pin;
     uint8_t mode = M_SAME;
     Adafruit_NeoPixel pixels;
-    uint32_t last_change;
+    uint32_t last_change = millis();
     uint32_t color1 = 0;
     uint32_t color2 = 0;
     byte dim[3] = {0, 0, 0};

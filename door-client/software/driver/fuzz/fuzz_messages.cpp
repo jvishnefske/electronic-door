@@ -72,7 +72,7 @@ void CheckLcdText(const Message& msg, uint8_t capacity) {
   FuzzCheck(n < capacity);
   FuzzCheck(n <= msg.length);
   FuzzCheck(text[n] == '\0');
-  FuzzCheck(std::find(text.begin(), text.end(), '\0') == text.begin() + n);
+  FuzzCheck(std::ranges::find(text, '\0') == text.begin() + n);
   FuzzCheck(std::memcmp(text.data(), msg.payload, n) == 0);
 }
 

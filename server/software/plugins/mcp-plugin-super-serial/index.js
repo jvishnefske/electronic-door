@@ -139,7 +139,7 @@ function normalisePayload(payload){
 	if(typeof(payload) === "string"){
 		return module.exports.stringToByteArray(payload);
 	}
-	return (payload instanceof Array) ? payload : [payload];
+	return Array.isArray(payload) ? payload : [payload];
 }
 
 function Packet(rawBytesOrTransactionID, from, to, command, payload){

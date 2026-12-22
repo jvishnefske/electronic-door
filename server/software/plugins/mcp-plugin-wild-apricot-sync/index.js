@@ -121,11 +121,11 @@ function syncGroupEnrollment(userID, level, waGroups, groups, done){
 	});
 	// remove user from WA Member groups that they are not currently a part of
 	enrolledGroupNames(groups, 'WA-Group:').forEach(function(groupName){
-		if(waGroups.indexOf(groupName) == -1){
+		if(!waGroups.includes(groupName)){
 			backend.setGroupEnrollment(userID, groupName, false);
 		}
 	});
-	if(level && levelGroups.indexOf(newGroupName) == -1){
+	if(level && !levelGroups.includes(newGroupName)){
 		const doEnrollment = function(){
 			backend.setGroupEnrollment(userID, newGroupName, true);
 			done();

@@ -33,7 +33,7 @@ function startLogDownload(parameters, callback, err, tmpFilePath, fd, cleanupCal
 
 	const args = ['-u', 'master-control-program', '--no-pager'];
 	if(parameters['Log line limit']){
-		args.push('-n', String(parseInt(parameters['Log line limit'], 10)));
+		args.push('-n', String(Number.parseInt(parameters['Log line limit'], 10)));
 	}
 	const proc = childProcess.spawn(JOURNALCTL, args);
 	const download = {

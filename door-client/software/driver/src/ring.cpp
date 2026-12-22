@@ -6,8 +6,7 @@
 Ring::Ring (uint8_t LED_pin, uint8_t number_of_LEDs)
   : num_LEDs(number_of_LEDs),
     pin(LED_pin),
-    pixels(number_of_LEDs, LED_pin, NEO_GRB + NEO_KHZ800),
-    last_change(millis())  {
+    pixels(number_of_LEDs, LED_pin, NEO_GRB + NEO_KHZ800)  {
   pixels.begin(); // This initializes the NeoPixel library.
 }
 

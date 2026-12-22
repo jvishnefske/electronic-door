@@ -47,7 +47,7 @@ function isSerialFlag(byte){
 
 function stringToBytes(stringData){
 	return Array.from(stringData, function(character){
-		return character.charCodeAt(0);
+		return character.codePointAt(0);
 	});
 }
 

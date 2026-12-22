@@ -1214,8 +1214,8 @@ module.exports = {
 	},
 	
 	getFilteredLog: function(pageNumber, limit, filters, onSuccess, onFailure){
-		var pageSize = parseInt(limit) || 50;
-		var page = Math.max(parseInt(pageNumber) || 1, 1);
+		var pageSize = Number.parseInt(limit, 10) || 50;
+		var page = Math.max(Number.parseInt(pageNumber, 10) || 1, 1);
 		var params = [];
 		var conditions = parseLogFilters(filters, params);
 		var whereClause = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') + ' ' : '';
