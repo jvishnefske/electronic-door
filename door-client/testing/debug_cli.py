@@ -1,8 +1,8 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 # -*- coding: utf-8 -*-
 '''
 MakeICT/Bluebird Arthouse Electronic Door Entry
-i
+
 debug_cli.py: ClI interface for debugging and testing door hardware
 
 Authors:
@@ -12,16 +12,24 @@ Authors:
 '''
 
 from cmd import Cmd
-from cli_helper import *
+from cli_helper import putMessage, severity
 import door_control
 
-import os, subprocess, readline
+import os, subprocess, readline, sys
 
 Dir = os.path.realpath(os.path.dirname(__file__))
 
 historyFile = os.path.join(Dir, '.cli-history')
 
 control = door_control.DoorControl()
+
+# name: (tones, durations)
+TUNES = {
+    'scale': ([48, 50, 52, 53, 55, 57, 59, 60], [21, 21, 21, 21, 21, 21, 21, 12]),
+    'fanfare': ([34, 34, 32, 34, 38, 40, 38, 40, 43], [21, 7, 7, 7, 21, 7, 7, 7, 42]),
+    'birthday': ([54, 54, 56, 54, 59, 58, 0, 54, 54, 56, 54, 61, 59, 0, 54, 54, 66, 63, 59, 58, 56, 0, 64, 64, 63, 59, 61, 59],
+                 [14, 6, 20, 20, 20, 20, 20, 14, 6, 20, 20, 20, 20, 20, 14, 6, 20, 20, 20, 20, 40, 10, 14, 6, 20, 20, 23, 17]),
+}
 
 
 class DebugCLI(Cmd):
@@ -35,16 +43,14 @@ class DebugCLI(Cmd):
             readline.read_history_file(historyFile)
 
     def emptyline(self):
-        pass    
+        # An empty line does nothing (Cmd's default would repeat the last command).
+        return False
    
     def do_port(self, args):
         control.set_port("/dev/tty" + args)
     
     def complete_port(self, text, line, start_index, end_index):
-        ports = '/dev/ttyUSB0  /dev/ttyUSB1'.split()
-        #ports = os.system('''ls /dev/ttyUSB*''').strip('''/''').split(' ')
-        ports = [port[8:] for port in ports]
-        #print "\n ports = ",ports,'\n'
+        ports = [port[8:] for port in ['/dev/ttyUSB0', '/dev/ttyUSB1']]
         if text:
             return [port for port in ports
                 if port.startswith(text)]
@@ -56,7 +62,7 @@ class DebugCLI(Cmd):
         try:
             packet = []
             while 1:
-                print "get update"
+                print("get update")
                 control.get_update()
                 while 1:
                     if control.receive_packet(packet):
@@ -77,37 +83,32 @@ class DebugCLI(Cmd):
         control.send_packet(function = 2)
  
     def do_play(self, args):
-        #print args
-        tune = [60, 150]
-        if args == 'scale':
-            t=[48,50,52,53,55,57,59,60]
-            r=[21,21,21,21,21,21,21,12]
-        elif args == 'fanfare':
-            t=[34,34,32,34,38,40,38,40,43]  
-            r=[21,07,07,07,21,07,07,07,42]
-        elif args == 'birthday':
-            t=[54,54,56,54,59,58,00, 54,54,56,54,61,59,00, 54,54,66,63,59,58,56,00, 64,64,63,59,61,59]
-            r=[14,06,20,20,20,20,20, 14,06,20,20,20,20,20, 14,06,20,20,20,20,40,10, 14,06,20,20,23,17]
-        if control.send_packet(function=0x05, payload=t+r) == 1:
+        if args not in TUNES:
+            putMessage("Unknown tune: " + args, '', severity.ERROR)
+            return
+        tones, durations = TUNES[args]
+        if control.send_packet(function=0x05, payload=tones + durations) == 1:
             putMessage("Serial Port not set!", '', severity.ERROR)
             return
+        self.wait_for_acknowledgement()
+
+    def wait_for_acknowledgement(self):
         packet = []
-        while 1:
-            value = control.receive_packet(packet)
-            if value == 1:
+        while True:
+            complete = control.receive_packet(packet)
+            if complete is door_control.NO_PORT:
                 putMessage("Serial Port not set!", '', severity.ERROR)
                 return
-            while not value:
-                pass
-            if packet[3] == (0xAA or 0xAB):
+            if not complete:
+                continue
+            if len(packet) > 3 and packet[3] in (0xAA, 0xAB):
                 if packet[3] == 0xAB:
-                    print "ERROR: Packet NAKed"
-                break
-            else:
-                del packet[:]
+                    print("ERROR: Packet NAKed")
+                return
+            del packet[:]
 
     def complete_play(self, text, line, start_index, end_index):
-        tunes = ['scale', 'fanfare', 'birthday', 'scale2']
+        tunes = list(TUNES)
         if text:
             return [tune for tune in tunes
                 if tune.startswith(text)]
@@ -116,10 +117,12 @@ class DebugCLI(Cmd):
 
     def do_light(self, args):
         a = args.split()
-        a = [arg.strip() for arg in a if arg.strip()]
+        if len(a) != 4:
+            putMessage("Usage: light MODE COLOR PERIOD DURATION", '', severity.ERROR)
+            return
 
         mode = int(a[0])
-        print a
+        print(a)
         if a[1] == 'blue':
             color = (0x00, 0x00, 0x40)
         elif a[1] == 'red':
@@ -143,37 +146,34 @@ class DebugCLI(Cmd):
         options = ["mode ", "color ", "period ", "duration "] 
         
         colors = ["red ", "green ", "blue "]
-        if l[-1] == "color":
+        if l and l[-1] == "color":
             return colors
-        elif l[-2] == "color" and line[-1] != ' ':
+        if len(l) > 1 and l[-2] == "color" and line[-1] != ' ':
             return self.completion(l[-1], colors)
-        elif len(l) <= 1:
-            if l[0]:
-                return [option for option in options
-                    if option.startswith(text)]
-            else:
-                return options
+        if len(l) <= 1:
+            return self.completion(text, options)
+        return []
 
-    def do_exit(self, args):
+    def do_exit(self, _args):
         readline.write_history_file(historyFile)
-        exit(0)
+        sys.exit(0)
 
     def help_exit(self):
-        print "close DEBUG_CMD"
+        print("close DEBUG_CMD")
 
 
     def onecmd(self, s):
         try:    
             return Cmd.onecmd(self, s)
         except KeyboardInterrupt:
-            #@TODO: this is a work-around, find out what's going on
-            os.system("stty echo")
-            print '\n'
+            # Ctrl+C can leave terminal echo off; turn it back on.
+            subprocess.call(['/bin/stty', 'echo'])
+            print('\n')
 
     def cmdloop(self, intro=None):
         try:
             Cmd.cmdloop(self, intro)
         except KeyboardInterrupt:
-            print "\nCaught Ctrl+C, exiting"
+            print("\nCaught Ctrl+C, exiting")
             self.do_exit('')
 

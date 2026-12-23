@@ -22,12 +22,7 @@ app.controller('usersCtrl', function($scope, $http, $location, authenticationSer
 			var thirtyDaysAgo = (new Date()).setDate(today.getDate()-30);
 			params['joinDate'] = Math.floor(thirtyDaysAgo / 1000);
 		}
-		var noTerms = true;
-		for(var k in params){
-			noTerms = false;
-			break;
-		}
-		if(noTerms) return;
+		if(Object.keys(params).length === 0) return;
 
 		var url = '/api/users?';
 		for(var p in params){

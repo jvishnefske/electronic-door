@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 # -*- coding: utf-8 -*-
 '''
 MakeICT/Bluebird Arthouse Electronic Door Entry
@@ -18,7 +18,12 @@ from rpi import interfaceControl
 
 Dir = os.path.realpath(os.path.dirname(__file__))
 config = os.path.join(Dir, 'config.yml')
-global_config = yaml.load(file(config, 'r'))
+with open(config, 'r') as config_file:
+	global_config = yaml.safe_load(config_file)
+
+# Alarm panel scripts, set in config.yml (alarm_scripts: arm_away, disarm).
+ARM_AWAY_SCRIPT = global_config['alarm_scripts']['arm_away']
+DISARM_SCRIPT = global_config['alarm_scripts']['disarm']
 
 lastDoorStatus = [0,0]
 logging.config.dictConfig(global_config['logging'])
@@ -34,10 +39,9 @@ def cleanup():
 	log.info("Cleaning up and exiting")
 	interfaceControl.cleanup()
 	if interfaceControl.PN532:
-		process = subprocess.Popen(['pidof', 'nfc-poll'], stdout=subprocess.PIPE)
-		out, err = process.communicate()
-		if out != '':
-			os.kill(int(out), signal.SIGTERM)
+		result = subprocess.run(['/bin/pidof', 'nfc-poll'], stdout=subprocess.PIPE, text=True, check=False)
+		for pid in result.stdout.split():
+			os.kill(int(pid), signal.SIGTERM)
 	sys.exit(0)
 
 def checkDoors():
@@ -48,8 +52,7 @@ def checkDoors():
 		log.info("Door 1: OPEN")
 	elif currentDoorStatus[0] < lastDoorStatus[0]:
 		log.info("Door 1: CLOSED")
-		proc = subprocess.Popen(['/home/pi/code/makeictelectronicdoor/vista/arm-away.sh'], stdout=subprocess.PIPE)
-		proc.communicate()
+		subprocess.run([ARM_AWAY_SCRIPT], stdout=subprocess.PIPE, check=False)
 		log.info("Arm Away sent")
 	if currentDoorStatus[1] > lastDoorStatus[1]:
 		log.info("Door 2: OPEN")
@@ -59,23 +62,19 @@ def checkDoors():
 	lastDoorStatus = currentDoorStatus
 
 def checkCards():
-#	log.debug("Starting NFC read")
 	nfcID = interfaceControl.nfcGetUID()
-#	log.debug("Finished NFC read")
-	#interfaceControl.setPowerStatus(False)
 
-	if nfcID != None:
+	if nfcID is not None:
 		log.info("Scanned card ID: %s" % nfcID)
 		user = backend.getUserByKeyID(nfcID)	
-		if user != None:
+		if user is not None:
 			if user['status'] == 'active':
 				log.info("ACCEPTED card ID: %s" % nfcID)
 				log.info("Access granted to '%s %s'" % (user['firstName'], user['lastName']))
 				backend.log('unlock', nfcID, user['userID'])
 				log.info("Door 1: UNLOCKED")
 				interfaceControl.unlockDoor()
-				proc = subprocess.Popen(['/home/pi/code/makeictelectronicdoor/vista/disarm.sh'], stdout=subprocess.PIPE)
-				proc.communicate()
+				subprocess.run([DISARM_SCRIPT], stdout=subprocess.PIPE, check=False)
 				log.info("Door 1: LOCKED")
 			else:
 				log.warning("DENIED card  ID: %s" % nfcID)

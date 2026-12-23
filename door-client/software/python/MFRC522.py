@@ -1,10 +1,8 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf8 -*-
 
 import RPi.GPIO as GPIO
 import spi
-import signal
-import time
   
 class MFRC522:
   NRSTPD = 22
@@ -133,80 +131,67 @@ class MFRC522:
     self.Write_MFRC522(reg, tmp & (~mask))
   
   def AntennaOn(self):
-    temp = self.Read_MFRC522(self.TxControlReg)
-    if(~(temp & 0x03)):
-      self.SetBitMask(self.TxControlReg, 0x03)
+    # Setting the TX1/TX2 enable bits is harmless when they are already set.
+    self.SetBitMask(self.TxControlReg, 0x03)
   
   def AntennaOff(self):
     self.ClearBitMask(self.TxControlReg, 0x03)
+
+  def _interrupt_masks(self, command):
+    '''(interrupts to enable, interrupts that end the command) for a PCD command'''
+    if command == self.PCD_AUTHENT:
+      return (0x12, 0x10)
+    if command == self.PCD_TRANSCEIVE:
+      return (0x77, 0x30)
+    return (0x00, 0x00)
+
+  def _wait_for_interrupt(self, wait_irq):
+    '''Polls CommIrqReg until the timer or a wanted interrupt fires; returns (polls left, last register value).'''
+    polls_left = 2000
+    while True:
+      n = self.Read_MFRC522(self.CommIrqReg)
+      polls_left -= 1
+      if polls_left == 0 or (n & 0x01) or (n & wait_irq):
+        return (polls_left, n)
+
+  def _received_bits_and_bytes(self):
+    '''Length in bits of the received frame, and its bytes from the FIFO (at most MAX_LEN of them).'''
+    n = self.Read_MFRC522(self.FIFOLevelReg)
+    last_bits = self.Read_MFRC522(self.ControlReg) & 0x07
+    back_len = (n - 1) * 8 + last_bits if last_bits != 0 else n * 8
+    count = min(max(n, 1), self.MAX_LEN)
+    back_data = [self.Read_MFRC522(self.FIFODataReg) for _ in range(count)]
+    return (back_len, back_data)
   
   def MFRC522_ToCard(self,command,sendData):
     backData = []
     backLen = 0
-    status = self.MI_ERR
-    irqEn = 0x00
-    waitIRq = 0x00
-    lastBits = None
-    n = 0
-    i = 0
+    irq_en, wait_irq = self._interrupt_masks(command)
     
-    if command == self.PCD_AUTHENT:
-      irqEn = 0x12
-      waitIRq = 0x10
-    if command == self.PCD_TRANSCEIVE:
-      irqEn = 0x77
-      waitIRq = 0x30
-    
-    self.Write_MFRC522(self.CommIEnReg, irqEn|0x80)
+    self.Write_MFRC522(self.CommIEnReg, irq_en|0x80)
     self.ClearBitMask(self.CommIrqReg, 0x80)
     self.SetBitMask(self.FIFOLevelReg, 0x80)
     
-    self.Write_MFRC522(self.CommandReg, self.PCD_IDLE);  
+    self.Write_MFRC522(self.CommandReg, self.PCD_IDLE)
     
-    while(i<len(sendData)):
-      self.Write_MFRC522(self.FIFODataReg, sendData[i])
-      i = i+1
+    for byte in sendData:
+      self.Write_MFRC522(self.FIFODataReg, byte)
     
     self.Write_MFRC522(self.CommandReg, command)
       
     if command == self.PCD_TRANSCEIVE:
       self.SetBitMask(self.BitFramingReg, 0x80)
     
-    i = 2000
-    while True:
-      n = self.Read_MFRC522(self.CommIrqReg)
-      i = i - 1
-      if ~((i!=0) and ~(n&0x01) and ~(n&waitIRq)):
-        break
+    polls_left, n = self._wait_for_interrupt(wait_irq)
     
     self.ClearBitMask(self.BitFramingReg, 0x80)
   
-    if i != 0:
-      if (self.Read_MFRC522(self.ErrorReg) & 0x1B)==0x00:
-        status = self.MI_OK
+    if polls_left == 0 or (self.Read_MFRC522(self.ErrorReg) & 0x1B) != 0x00:
+      return (self.MI_ERR, backData, backLen)
 
-        if n & irqEn & 0x01:
-          status = self.MI_NOTAGERR
-      
-        if command == self.PCD_TRANSCEIVE:
-          n = self.Read_MFRC522(self.FIFOLevelReg)
-          lastBits = self.Read_MFRC522(self.ControlReg) & 0x07
-          if lastBits != 0:
-            backLen = (n-1)*8 + lastBits
-          else:
-            backLen = n*8
-          
-          if n == 0:
-            n = 1
-          if n > self.MAX_LEN:
-            n = self.MAX_LEN
-    
-          i = 0
-          while i<n:
-            backData.append(self.Read_MFRC522(self.FIFODataReg))
-            i = i + 1;
-      else:
-        status = self.MI_ERR
+    status = self.MI_NOTAGERR if n & irq_en & 0x01 else self.MI_OK
+    if command == self.PCD_TRANSCEIVE:
+      backLen, backData = self._received_bits_and_bytes()
 
     return (status,backData,backLen)
   
@@ -287,7 +272,7 @@ class MFRC522:
     (status, backData, backLen) = self.MFRC522_ToCard(self.PCD_TRANSCEIVE, buf)
     
     if (status == self.MI_OK) and (backLen == 0x18):
-      print "Size: " + str(backData[0])
+      print("Size: " + str(backData[0]))
       return    backData[0]
     else:
       return 0
@@ -317,10 +302,10 @@ class MFRC522:
     (status, backData, backLen) = self.MFRC522_ToCard(self.PCD_AUTHENT,buff)
 
     # Check if an error occurred
-    if not(status == self.MI_OK):
-      print "AUTH ERROR!!"
-    if not (self.Read_MFRC522(self.Status2Reg) & 0x08) != 0:
-      print "AUTH ERROR(status2reg & 0x08) != 0"
+    if status != self.MI_OK:
+      print("AUTH ERROR!!")
+    if (self.Read_MFRC522(self.Status2Reg) & 0x08) == 0:
+      print("AUTH ERROR(status2reg & 0x08) != 0")
 
     # Return the status
     return status
@@ -336,11 +321,10 @@ class MFRC522:
     recvData.append(pOut[0])
     recvData.append(pOut[1])
     (status, backData, backLen) = self.MFRC522_ToCard(self.PCD_TRANSCEIVE, recvData)
-    if not(status == self.MI_OK):
-      print "Error while reading!"
-    i = 0
+    if status != self.MI_OK:
+      print("Error while reading!")
     if len(backData) == 16:
-      print "Sector "+str(blockAddr)+" "+str(backData)
+      print("Sector "+str(blockAddr)+" "+str(backData))
   
   def MFRC522_Write(self, blockAddr, writeData):
     buff = []
@@ -350,10 +334,10 @@ class MFRC522:
     buff.append(crc[0])
     buff.append(crc[1])
     (status, backData, backLen) = self.MFRC522_ToCard(self.PCD_TRANSCEIVE, buff)
-    if not(status == self.MI_OK) or not(backLen == 4) or not((backData[0] & 0x0F) == 0x0A):
+    if status != self.MI_OK or backLen != 4 or (backData[0] & 0x0F) != 0x0A:
         status = self.MI_ERR
     
-    print str(backLen)+" backdata &0x0F == 0x0A "+str(backData[0]&0x0F)
+    print(str(backLen)+" backdata &0x0F == 0x0A "+str(backData[0]&0x0F))
     if status == self.MI_OK:
         i = 0
         buf = []
@@ -364,10 +348,10 @@ class MFRC522:
         buf.append(crc[0])
         buf.append(crc[1])
         (status, backData, backLen) = self.MFRC522_ToCard(self.PCD_TRANSCEIVE,buf)
-        if not(status == self.MI_OK) or not(backLen == 4) or not((backData[0] & 0x0F) == 0x0A):
-            print "Error while writing"
+        if status != self.MI_OK or backLen != 4 or (backData[0] & 0x0F) != 0x0A:
+            print("Error while writing")
         if status == self.MI_OK:
-            print "Data written"
+            print("Data written")
 
   def MFRC522_DumpClassic1K(self, key, uid):
     i = 0
@@ -377,7 +361,7 @@ class MFRC522:
         if status == self.MI_OK:
             self.MFRC522_Read(i)
         else:
-            print "Authentication error"
+            print("Authentication error")
         i = i+1
 
   def MFRC522_Init(self):

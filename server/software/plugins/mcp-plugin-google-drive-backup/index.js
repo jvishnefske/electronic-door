@@ -1,38 +1,174 @@
-var backend = require('../../backend.js');
+const backend = require('../../backend.js');
 
-var fs = require('fs');
-var tmp = require('tmp');
+const fs = require('node:fs');
+const tmp = require('tmp');
+const childProcess = require('node:child_process');
+const google = require('googleapis');
 
-var child_process = require('child_process');
+const PLUGIN_NAME = 'Google Drive Backup';
+const DEFAULT_HOSTNAME = 'security.makeict.org';
+const DEFAULT_LOCAL_DESTINATION = 'security-backup@192.168.9.13:~/';
 
-var readline = require('readline');
-var google = require('googleapis');
+// Absolute paths, so that a changed PATH cannot swap in another program.
+const PG_DUMP = '/usr/bin/pg_dump';
+const GZIP = '/bin/gzip';
+const SCP = '/usr/bin/scp';
 
+function noop(){
+	// Callback for steps whose completion needs no further work.
+}
+
+// The OAuth client ID and secret are never part of the code: they are entered with the
+// "Authorize" action and kept with the plugin's other settings.
 function buildAuthClient(callback){
-	backend.getPluginOptions(module.exports.name, function(settings){
-		//var redirectURI = 'https://' + settings['Hostname'] + '/api/plugins/' + encodeURIComponent(module.exports.name) + '/handler';
-		var redirectURI = 'https://security.makeict.org/api/plugins/' + encodeURIComponent(module.exports.name) + '/handler';
-		//var oauth2Client = new google.auth.OAuth2(settings['Client ID'], settings['Client secret'], redirectURI);
-		var clientID = '545192077100-hqt86p6t8hl1aedchgvb134h8kmlcc84.apps.googleusercontent.com';
-		var clientSecret = 'ai5vuMf8IAXCf54btyiwepoj';
-		var oauth2Client = new google.auth.OAuth2(clientID, clientSecret, redirectURI);
+	backend.getPluginOptions(PLUGIN_NAME, function(settings){
+		const hostname = settings['Hostname'] || DEFAULT_HOSTNAME;
+		const redirectURI = 'https://' + hostname + '/api/plugins/' + encodeURIComponent(PLUGIN_NAME) + '/handler';
+		const oauth2Client = new google.auth.OAuth2(settings['Client ID'], settings['Client secret'], redirectURI);
 		if(settings['token']){
 			oauth2Client.setCredentials(JSON.parse(settings['token']));
 		}
-		callback(oauth2Client);
+		callback(oauth2Client, settings);
 	});
 }
 
+function reportFailure(step, error, stderr){
+	backend.error(step + ' failed: ' + error);
+	if(stderr){
+		backend.error(stderr);
+	}
+}
+
+function backupFileName(){
+	const tzoffset = (new Date()).getTimezoneOffset() * 60000; // offset in milliseconds
+	const localISOTime = (new Date(Date.now() - tzoffset)).toISOString().slice(0, -1);
+	return localISOTime.replace('T', '_').replaceAll(':', '-').substring(0, 19) + '.sql.gz';
+}
+
+function dumpDatabase(dumpPath, done){
+	const options = {
+		'env': {
+			'PGUSER': backend.connectionParameters.user,
+			'PGPASSWORD': backend.connectionParameters.password,
+		},
+	};
+	const args = ['-h', 'localhost', '-f', dumpPath, backend.connectionParameters.database];
+	backend.debug('Generating backup...');
+	childProcess.execFile(PG_DUMP, args, options, function(error, stdout, stderr){
+		if(error){
+			reportFailure('Google Drive Backup', error, stderr);
+		}else{
+			done();
+		}
+	});
+}
+
+function compress(dumpPath, done){
+	backend.debug('Zipping...');
+	childProcess.execFile(GZIP, ['-f', dumpPath], function(error, stdout, stderr){
+		if(error){
+			reportFailure('Zip', error, stderr);
+		}else{
+			backend.log('Zip created');
+			done(dumpPath + '.gz');
+		}
+	});
+}
+
+function copyToLocalServer(destination, archivePath, filename){
+	backend.debug('SCP file: ' + archivePath);
+	childProcess.execFile(SCP, [archivePath, destination + filename], function(error, stdout, stderr){
+		if(error){
+			reportFailure('SCP', error, stderr);
+		}else{
+			backend.log('Local (SCP) backup finished');
+		}
+	});
+}
+
+function onUploaded(archivePath, filename, cleanupCallback, error){
+	if(error){
+		backend.debug('Google drive error: ' + error);
+		backend.error(error);
+		return;
+	}
+	backend.log('Backup generated and uploaded! ' + filename);
+	fs.unlink(archivePath, function(unlinkError){
+		if(unlinkError){
+			backend.debug('Could not remove ' + archivePath + ': ' + unlinkError);
+		}
+		cleanupCallback();
+	});
+}
+
+function uploadToDrive(oauth2Client, folderID, archivePath, filename, cleanupCallback){
+	const drive = google.drive({ version: 'v2' });
+	backend.debug('Uploading...');
+	drive.files.insert({
+		auth: oauth2Client,
+		resource: {
+			title: filename,
+			mimeType: 'application/x-gzip',
+			parents: [{
+				'kind': 'drive#fileLink',
+				'id': folderID,
+			}],
+		},
+		media: {
+			body: fs.createReadStream(archivePath),
+			mimeType: 'application/x-gzip',
+		}
+	}, onUploaded.bind(null, archivePath, filename, cleanupCallback));
+}
+
+function runBackup(oauth2Client, settings){
+	if(!settings['token']){
+		backend.error('Google Drive Backup: not authorized with Google yet');
+		return;
+	}
+	backend.log('Backup started');
+	tmp.file(function(err, dumpPath, fd, cleanupCallback){
+		if(err){
+			reportFailure('Google Drive Backup', err);
+			return;
+		}
+		const filename = backupFileName();
+		dumpDatabase(dumpPath, function(){
+			compress(dumpPath, function(archivePath){
+				copyToLocalServer(settings['Local backup destination'] || DEFAULT_LOCAL_DESTINATION, archivePath, filename);
+				uploadToDrive(oauth2Client, settings['Folder ID'], archivePath, filename, cleanupCallback);
+			});
+		});
+	});
+}
+
+function storeOptions(values, done){
+	const names = Object.keys(values);
+	const storeNext = function(index){
+		if(index >= names.length){
+			done();
+			return;
+		}
+		backend.setPluginOption(PLUGIN_NAME, names[index], values[names[index]], function(){
+			storeNext(index + 1);
+		});
+	};
+	storeNext(0);
+}
+
 module.exports = {
-	name: 'Google Drive Backup',
+	name: PLUGIN_NAME,
 	
-	// @TODO: hide fields that should be hidden (like Token)
 	// @TODO: add read-only field for displaying authorized account name
 	options: [
 		{
 			'name': 'Folder ID',
 			'type': 'text',
 			'value': null,
+		},{
+			'name': 'Local backup destination',
+			'type': 'text',
+			'value': DEFAULT_LOCAL_DESTINATION,
 		},{
 			'name': 'Client ID',
 			'type': 'hidden',
@@ -52,9 +188,8 @@ module.exports = {
 		}
 	],
 
-	onEnable: function(session){},
+	onEnable: noop,
 	
-	// @TODO: add action to set/clear authorization token
 	actions: [
 		{
 			'name': 'Authorize',
@@ -68,24 +203,25 @@ module.exports = {
 					'type': 'password',
 					'value': null,
 				},{
-					'name': 'Hostname', //@TODO: detect host name automatically?
+					'name': 'Hostname',
 					'type': 'text',
 					'value': null,
 				}
 			],
 			'execute': function(parameters, callback){
 				backend.debug('Authorizing with Google');
-				backend.setPluginOption(module.exports.name, 'Client ID', parameters['Client ID'], function(){
-					backend.setPluginOption(module.exports.name, 'Client secret', parameters['Client secret'], function(){
-						backend.setPluginOption(module.exports.name, 'Hostname', parameters['Hostname'], function(){
-							buildAuthClient(function(oauth2Client){
-								var url = oauth2Client.generateAuthUrl({
-									access_type: 'offline',
-									scope: 'https://www.googleapis.com/auth/drive',
-								});
-								if(callback) callback({'url' : url});
-							});
+				const values = {
+					'Client ID': parameters['Client ID'],
+					'Client secret': parameters['Client secret'],
+					'Hostname': parameters['Hostname'],
+				};
+				storeOptions(values, function(){
+					buildAuthClient(function(oauth2Client){
+						const url = oauth2Client.generateAuthUrl({
+							access_type: 'offline',
+							scope: 'https://www.googleapis.com/auth/drive',
 						});
+						if(callback) callback({'url' : url});
 					});
 				});
 			},
@@ -94,144 +230,36 @@ module.exports = {
 			'parameters': [],
 			'execute': function(parameters, callback){
 				backend.debug('De-authorizing Google Drive Backup plugin from Google API');
-				backend.setPluginOption(module.exports.name, 'token', null);
+				backend.setPluginOption(PLUGIN_NAME, 'token', null, noop);
 				if(callback) callback();
 			},
 		},{
 			'name': 'Backup Now',
 			'parameters': [],
 			'execute': function(parameters, callback){
-				buildAuthClient(function(oauth2Client){				
-					backend.getPluginOptions(module.exports.name, function(settings){
-						if(!settings['token']){
-							throw 'Not authorized with Google yet';
-						}
-						backend.log('Backup started');
-					
-						tmp.file(function(err, tmpFilePath, fd, cleanupCallback){
-							var options = {
-								'env': { 
-									'PGUSER': backend.connectionParameters.user,
-									'PGPASSWORD': backend.connectionParameters.password,
-								},
-							};
-							backend.debug('Generating backup...');
-							child_process.exec('pg_dump -h localhost -f ' + tmpFilePath + ' ' + backend.connectionParameters.database, options, function(error, stdout, stderr){
-								if(error !== null){
-									backend.error('Google Drive Backup failed: ' + error);
-									backend.error(stderr);
-									return;
-								}else{
-									var tzoffset = (new Date()).getTimezoneOffset() * 60000; //offset in milliseconds
-									backend.debug('BACKUP: ' + tzoffset);
-									var localISOTime = (new Date(Date.now() - tzoffset)).toISOString().slice(0,-1);
-									backend.debug('BACKUP: ' + localISOTime);
-									var filename = localISOTime.replace(/T/, '_').replace(/:/g, '-').substring(0,19);
-									backend.debug('BACKUP: ' + filename);
-
-									backend.debug('Zipping...');
-									//var zipProc = child_process.spawn('gzip', [tmpFilePath]);
-									//zipProc.stdin.write(stdout);
-									//zipProc.stdin.end();
-									zipCMD = 'gzip ' + tmpFilePath
-									var zipProc = child_process.execSync(zipCMD, [], function(error, stdout, stderr){
-										if(error != null) {
-											backend.error('Zip failed: ' + error);
-											backend.error(stderr);
-											return;
-										} else {
-											backend.debug('Zip succes');
-											backend.log('Zip created');
-										}
-
-									});
-
-									backend.debug('Zip process finished');
-										
-									backend.debug('SCP file: ' + tmpFilePath);
-
-									var scpCMD = 'scp "' + tmpFilePath + '.gz" "security-backup@192.168.9.13:~/' + filename + '.sql.gz"';
-									try{
-										backend.debug('SCP Command: ' + scpCMD);
-										child_process.exec(scpCMD, [], function(error, stdout, stderr){
-											if(error !== null){
-												backend.error('SCP failed: ' + error);
-												backend.error(stderr);
-												return;
-											}else{
-												backend.debug('SCP success');
-												backend.log('Local (SCP) backup finished');
-											}
-										});
-									}catch(exc){
-										backend.log('SCP Backup Failed');
-										backend.debug('SCP Error: ' + exc);
-									}
-
-									
-									try{
-										var drive = google.drive({ version: 'v2'});
-									
-										backend.debug('Uploading...');
-										drive.files.insert({
-											auth: oauth2Client,
-											resource: {
-												title: filename + '.sql.gz',
-												mimeType: 'application/x-gzip',
-													parents: [{
-													'kind': 'drive#fileLink',
-													'id': settings['Folder ID'],
-													//'id': '0BzlftvWCkom_fjJyNzhDNjJjS1IxdmVfcW45RjU3ZWxhdEQzTmdtT1g3LVVkWEIta2hFWkU',
-												}],
-											}, media: {
-												body: fs.createReadStream(tmpFilePath + '.gz'),
-												mimeType: 'application/x-gzip',
-											}
-										}, function(error, response){
-											if(error){
-												backend.debug('Google drive error: ' + error);
-												backend.error(error);
-											}else{
-												backend.log('Backup generated and uploaded! ' + filename + '.sql.gz');
-												try{
-													fs.unlink(tmpFilePath + '.gz');
-												}catch(exc){}
-												cleanupCallback();
-											}
-										});
-									}catch(exc){
-										backend.debug('Google drive error: ' + exc);
-									}
-								}
-							});
-						
-						});
-					});
-				});
+				buildAuthClient(runBackup);
 				if(callback) callback();
 			},
 		},
 	],
 	
-	onInstall: function(){},
-	onUninstall: function(){},
-	onDisable: function(){},
+	onInstall: noop,
+	onUninstall: noop,
+	onDisable: noop,
 	
 	handleRequest: function(request, response){
 		backend.debug('Received google authorization token');
-		backend.getPluginOptions(module.exports.name, function(settings){
-			buildAuthClient(function(oauth2Client){
-				oauth2Client.getToken(request.params.code, function(err, tokens){
-					if(err){
-						backend.error('Google auth error');
-						backend.error(err);
-						return;
-					}
-					backend.setPluginOption(module.exports.name, 'token', tokens);
-				});
+		buildAuthClient(function(oauth2Client){
+			oauth2Client.getToken(request.params.code, function(err, tokens){
+				if(err){
+					backend.error('Google auth error');
+					backend.error(err);
+					return;
+				}
+				backend.setPluginOption(PLUGIN_NAME, 'token', tokens, noop);
 			});
 		});
 		
-		response.write('<html><script>window.close();</script><html>');
+		response.write('<html><script>window.close();</script></html>');
 	}
 };

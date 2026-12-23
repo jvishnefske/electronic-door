@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 
-<html>
+<html lang="en">
 	<head>
 		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+		<meta name="viewport" content="width=device-width, initial-scale=1"/>
 		
 		<base href="/">
 
@@ -40,8 +40,8 @@
 			</button>
 			<div ng-if="!authenticated" class="login-form">
 				<p><em>You're in trouble, program. Why don't you make it easy on yourself?<br/>Who's your user?</em></p>
-				<input type="email" class="form-control input-sm" placeholder="Email" ng-model="$parent.loginForm.email" ng-keyup="$event.keyCode == 13 && login()" autofocus="true" />
-				<input type="password" class="form-control input-sm" placeholder="Password" ng-model="$parent.loginForm.password" ng-keyup="$event.keyCode == 13 && login()" ng-trim="false" />
+				<label class="sr-only" for="login-email">Email</label><input id="login-email" type="email" class="form-control input-sm" placeholder="Email" ng-model="$parent.loginForm.email" ng-keyup="$event.keyCode == 13 && login()" />
+				<label class="sr-only" for="login-password">Password</label><input id="login-password" type="password" class="form-control input-sm" placeholder="Password" ng-model="$parent.loginForm.password" ng-keyup="$event.keyCode == 13 && login()" ng-trim="false" />
 				<button class="btn btn-default" ng-click="login()">Sign in</button>
 			</div>
 			<div ng-if="authenticated">

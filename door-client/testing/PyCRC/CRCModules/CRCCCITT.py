@@ -22,13 +22,13 @@ class CRCCCITT(object):
     def __init__(self, version = 'XModem'):
         try:
             dict_versions = { 'XModem':0x0000, 'FFFF':0xffff, '1D0F':0x1d0f }
-            if version not in dict_versions.keys():
-                raise Exception("Your version parameter should be one of the {} options".format("|".join(dict_versions.keys())))
+            if version not in list(dict_versions.keys()):
+                raise Exception("Your version parameter should be one of the {} options".format("|".join(list(dict_versions.keys()))))
 
             self.starting_value = dict_versions[version]
             if not len(self.crc_ccitt_tab): self.init_crc_ccitt() # initialize the precalculated tables
-        except Exception, e:
-            print e
+        except Exception as e:
+            print(e)
 
 
     def calculate(self, string = ''):
@@ -43,8 +43,8 @@ class CRCCCITT(object):
                 crcValue = (c_ushort(crcValue << 8).value) ^ int(self.crc_ccitt_tab[tmp], 0)
 
             return crcValue
-        except Exception, e:
-            print "EXCEPTION(calculate): {}".format(e)
+        except Exception as e:
+            print("EXCEPTION(calculate): {}".format(e))
 
 
     def init_crc_ccitt(self):

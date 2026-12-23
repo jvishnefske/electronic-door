@@ -42,7 +42,7 @@ class CRC16SICK(object):
             crcValue   = low_byte | high_byte;
 
             return crcValue
-        except Exception, e:
-            print "EXCEPTION(calculate): {}".format(e)
+        except Exception as e:
+            print("EXCEPTION(calculate): {}".format(e))
 
 

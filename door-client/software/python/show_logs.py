@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 # -*- coding: utf-8 -*-
 '''
 MakeICT/Bluebird Arthouse Electronic Door Entry
@@ -13,29 +13,25 @@ Authors:
 '''
 
 
-import subprocess, argparse, logging, logging.config
+import argparse
 from backend import backend
 from prettytable import PrettyTable
-from cli_helper import *
+from cli_helper import putMessage, parseFilters, severity
 
 def showAllLogs(filters=None):
 	logs = backend.getLogs(filters)
-	if logs[0] == 1:
+	if logs is None or logs[0] == 1:
 		putMessage('Invalid filter string', level=severity.ERROR)
 		return
-	else:
-	 	logs = logs[1]
-	fieldOrder = ['logID', 'timestamp', 'logType', 'userID', 'rfid', 'message']
-#	fieldColored = [colors.HEADER + field + colors.ENDC for field in fieldOrder]
-	fieldColored = fieldOrder
+	logs = logs[1]
+	field_order = ['logID', 'timestamp', 'logType', 'userID', 'rfid', 'message']
 
-	logTable = PrettyTable(fieldColored)
+	log_table = PrettyTable(field_order)
 
 	for log in logs:
-		logTable.add_row([log[field] for field in fieldOrder])
+		log_table.add_row([log[field] for field in field_order])
 
-	print logTable				
-#	subprocess.call(['echo', "'{:}'".format(logTable.get_string(), '|', 'less', '-r'])
+	print(log_table)
 
 if __name__ == 	"__main__":
 	parser = argparse.ArgumentParser(description='Show a user from the MakeICT database.')

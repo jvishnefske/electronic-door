@@ -13,10 +13,10 @@
 		<tbody>
 			<tr>
 				<td>Name</td>
-				<td><input class="form-control input-sm" ng-model="newGroup.name" /></td>
+				<td><label class="sr-only" for="new-group-name">New group name</label><input id="new-group-name" class="form-control input-sm" ng-model="newGroup.name" /></td>
 			</tr><tr>
 				<td>Description</td>
-				<td><input class="form-control input-sm" ng-model="newGroup.description" /></td>
+				<td><label class="sr-only" for="new-group-description">New group description</label><input id="new-group-description" class="form-control input-sm" ng-model="newGroup.description" /></td>
 			</tr><tr>
 				<td colspan="2">
 					<button class="btn btn-default" ng-click="showNewGroup = false;">Cancel</button>
@@ -51,18 +51,18 @@
 		</div>
 		<div class="col-md-4 col-sm-3">{{group.description}}</div>
 		<div class="col-md-3 col-sm-3" style="text-align: left">
-			<div class="btn-group pull-right" role="group">
+			<div class="btn-group pull-right">
 				<button type="button" class="btn btn-default dropdown-toggle btn-xs" data-toggle="dropdown" ng-model="dropdown" title="Add an authorization">+</button>
 				<ul class="dropdown-menu" style="width:100%">
-					<li ng-repeat="auth in unapprovedAuths = (group.authorizations|filter:{'authorized':false}|orderBy:'name')" ng-click="setGroupAuthorization(group, auth.name, true)">
-						<a>{{auth.name}}</a>
+					<li ng-repeat="auth in unapprovedAuths = (group.authorizations|filter:{'authorized':false}|orderBy:'name')">
+						<button type="button" ng-click="setGroupAuthorization(group, auth.name, true)">{{auth.name}}</button>
 					</li>
 					<li ng-if="unapprovedAuths.length == 0"><a>None to add!</a></li>
 				</ul>
 			</div>
 
 			<div class="btn-group" ng-repeat="auth in approvedAuths = (group.authorizations|filter:{'authorized':true}|orderBy:'name')">
-				<div class="btn btn-addon btn-danger btn-xs" ng-click="setGroupAuthorization(group, auth.name, false)">x</div>
+				<button type="button" class="btn btn-addon btn-danger btn-xs" ng-click="setGroupAuthorization(group, auth.name, false)">x</button>
 				<a class="btn btn-default btn-xs authorizationName" href="/users?q=tag%3A%22{{auth.name|encodeURIComponent}}%22">{{auth.name}}</a>
 			</div>
 			<div ng-if="approvedAuths.length==0" class="text-center">No authorizations</div>

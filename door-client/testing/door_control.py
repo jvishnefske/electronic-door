@@ -1,11 +1,15 @@
-#!/usr/bin/python
+#!/usr/bin/python3
+'''
+Bench-test driver for a door client on the RS-485 bus (legacy 0x7E-framed protocol).
+'''
 
 import time
 import serial
-import binascii
-import struct
-import sys
 from CRC16 import CRC16
+
+# receive_packet's result when no serial port is open
+NO_PORT = None
+
 
 class DoorControl:
     import RPi.GPIO as GPIO
@@ -27,77 +31,55 @@ class DoorControl:
     ser = serial.Serial('/dev/ttyAMA0', 9600)
     
     def __init__(self):
-        self.set_driver('input');
+        self.set_driver('input')
 
     def set_port(self, port):
         self.ser = serial.Serial(port, 9600)
 
     def check_CRC(self, packet):
-        return True
+        '''True if the packet's last two bytes (high byte first) are the Modbus CRC of the rest.'''
+        if len(packet) < 3:
+            return False
+        expected = self.compute_CRC(packet, len(packet) - 2)
+        return expected == (packet[-2] << 8) + packet[-1]
 
     def set_address(self, addr):
-        client_address = addr
+        self.client_address = addr
 
-    def find_port(self):
-        pass
-
-    def display_packet():
-        print "========================"
-        print packet
-        print "length:", length
-        print "transaction ID:", hex(transactionID)
-        print "from:", hex(from_address)
-        print "to:", hex(to_address)
-        print "------------------------"
-        print "function:", function
-        print "data:", payload
-        print "------------------------"
-        print "CRC:", hex(crc[0]), hex(crc[1])
-        str1 = ''.join(str(e) for e in packet)
-        print str1
-        print "Calculated CRC:",
-        #print(self.checker.calculate(str1))
-        print self.compute_CRC(packet, length -2)
-        if not length == len(packet):
-            print "ERROR: Packet length incorrect"
+    def display_packet(self, packet):
+        length = len(packet)
+        print("========================")
+        print(packet)
+        print("length:", length)
+        if length < 6:
+            print("ERROR: Packet too short")
+            return
+        print("transaction ID:", hex(packet[0]))
+        print("from:", hex(packet[1]))
+        print("to:", hex(packet[2]))
+        print("------------------------")
+        print("function:", packet[3])
+        print("data:", packet[4:-2])
+        print("------------------------")
+        print("CRC:", hex(packet[-2]), hex(packet[-1]))
+        print("Calculated CRC:", self.compute_CRC(packet, length - 2))
         if not self.check_CRC(packet):
-            print "ERROR: CRC incorrect"
-
+            print("ERROR: CRC incorrect")
 
     def process_packet(self, packet):
-        length = len(packet)
-        transactionID = packet[0]
-        print packet
-        if not (length > 3):
-            return
-        from_address = packet[1]
-        to_address = packet[2]
-        function = packet[3]
-        crc = packet[-2:]
-        payload = packet[4:-2]
-        if function < 0x0A:
-            print function
-
-
-
-            
+        print(packet)
+        if len(packet) > 3 and packet[3] < 0x0A:
+            print(packet[3])
 
     def compute_CRC(self, data, length):
         crc = 0xFFFF
-
-        pos = 0
-        while (pos < length):
-            crc ^= data[pos]
-
-            i = 8
-            while not i == 0:
-                if (crc & 0x0001) !=0:
-                    crc >>= 1;
-                    crc^= 0xA001
+        for byte in data[:length]:
+            crc ^= byte
+            for _ in range(8):
+                if crc & 0x0001:
+                    crc = (crc >> 1) ^ 0xA001
                 else:
-                    crc >>=1
-                i -= 1
-            pos += 1
+                    crc >>= 1
         return crc
 
     def set_driver(self, mode):
@@ -108,65 +90,64 @@ class DoorControl:
             time.sleep(0.02)
             self.GPIO.output(self.rw_pin, self.GPIO.HIGH)
 
-    def send_packet(self, from_addr=0x00, to_addr=client_address, function=0x00, payload=[]):
-        length = len(payload)
-        data = ''
-        self.set_driver('output');
+    def escape(self, payload):
+        escaped = bytearray()
         for byte in payload:
-            if byte == self.b_flag or byte == self.b_esc:
-                data = data + chr(self.b_esc)
-            data = data + chr(byte)
-        packet = chr(self.b_flag) + chr(self.trans_ID) +  chr(from_addr) + chr(to_addr) + chr(function) + chr(length) +  data + chr(0xFF) + chr(0xFF)  + chr(self.b_flag)
+            if byte in (self.b_flag, self.b_esc):
+                escaped.append(self.b_esc)
+            escaped.append(byte)
+        return escaped
+
+    def send_packet(self, from_addr=0x00, to_addr=None, function=0x00, payload=None):
+        '''Sends one frame; returns 0 when written, 1 if no serial port is open.'''
+        payload = payload or []
+        if to_addr is None:
+            to_addr = self.client_address
+        packet = (bytes([self.b_flag, self.trans_ID, from_addr, to_addr, function, len(payload)])
+                  + self.escape(payload) + bytes([0xFF, 0xFF, self.b_flag]))
+        self.set_driver('output')
         try:
             self.ser.write(packet)
         except AttributeError:
-            self.set_driver('input')
             return 1
-        self.set_driver('input')
+        finally:
+            self.set_driver('input')
         return 0
 
     def get_update(self):
         self.send_packet(function=0x0A)
 
     def receive_packet(self, packet):
+        '''
+        Reads one byte into packet. Returns True once a whole packet has arrived, False while it is
+        still arriving, and NO_PORT if no serial port is open.
+        '''
         try:
-            byte = int(binascii.b2a_hex(self.ser.read()), 16)
+            byte = self.ser.read()[0]
         except AttributeError:
-            return 1
-        if (byte == self.b_esc) and (not self.escaping):
-            self.escaping = True;
-        elif byte == (self.b_flag) and (not self.escaping):
-            if packet:
-                return True
-                #self.process_packet(packet)
-        else:
-            packet.append(byte)
-            print "received:", byte
-            self.escaping = False
+            return NO_PORT
+        if byte == self.b_esc and not self.escaping:
+            self.escaping = True
             return False
+        if byte == self.b_flag and not self.escaping:
+            return bool(packet)
+        packet.append(byte)
+        print("received:", byte)
+        self.escaping = False
+        return False
 
-    def CRC16(self, Output):
-        crc = 0xFFFF 
-        l = len(Output)
-        i = 0
-        while i < l:
-            j = 0
-            crc = crc ^ ord(Output[i])
-            while j < 8:
-                if (crc & 0x1):
-                    mask = 0xA001
-                else:
-                    mask = 0x00
+    def CRC16(self, output):
+        '''Returns output (bytes) followed by its Modbus CRC, low byte first.'''
+        data = bytes(output)
+        crc = 0xFFFF
+        for byte in data:
+            crc ^= byte
+            for _ in range(8):
+                mask = 0xA001 if crc & 0x1 else 0x00
                 crc = ((crc >> 1) & 0x7FFF) ^ mask
-                j += 1
-            i += 1
-        if crc < 0:
-            crc -= 256
-        print Output + chr(crc % 256) + chr(crc / 256)
+        return data + bytes([crc % 256, crc // 256])
 
 
-
-    #GPIO.cleanup()
 if __name__ == '__main__':
     test = DoorControl()
-    print test.CRC16(1234)
+    print(test.CRC16(b'1234'))

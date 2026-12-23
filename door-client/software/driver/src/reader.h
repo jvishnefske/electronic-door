@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include "definitions.h"
 #include "utils.h"
+
 #include <SoftwareSerial.h>
 
 #include <SPI.h>
@@ -19,6 +20,9 @@
 #include "MFRC522.h"
 #endif
 
+// ISO 14443A UIDs are 4, 7 or 10 bytes; poll() needs room for the longest.
+constexpr uint8_t UID_BUFFER_SIZE = 10;
+
 class Reader {
   public:
     Reader();
@@ -27,7 +31,14 @@ class Reader {
     void SetDebugPort(SoftwareSerial* dbgPort);
 
   private:
-    SoftwareSerial* debugPort;
+    SoftwareSerial* debugPort = nullptr;
+#ifdef READER_PN532
+    PN532_SPI pn532spi;
+    PN532 nfc;
+#endif
+#ifdef READER_RC522
+    MFRC522 mfrc522;
+#endif
     bool Initialize();
     bool IsAlive();
 };

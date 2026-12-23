@@ -16,8 +16,8 @@
 			</button>
 			<span ng-if="!job.jobID">New</span>
 		</td>
-		<td><input type="text" class="form-control input-sm" ng-model="job.description" placeholder="Enter a job name"/></td>
-		<td><input type="text" class="form-control input-sm" ng-model="job.cron" placeholder="Enter a cron schedule"/></td>
+		<td><label class="sr-only" for="job-description-{{$id}}">Job name</label><input id="job-description-{{$id}}" type="text" class="form-control input-sm" ng-model="job.description" placeholder="Enter a job name"/></td>
+		<td><label class="sr-only" for="job-cron-{{$id}}">Cron schedule</label><input id="job-cron-{{$id}}" type="text" class="form-control input-sm" ng-model="job.cron" placeholder="Enter a cron schedule"/></td>
 		<td><job-action-selector job="job" /></td>
 		<td>
 			<div class="btn-group" ng-if="job.jobID">
@@ -26,7 +26,7 @@
 					<span class="caret"></span>
 				</button>
 				<ul class="dropdown-menu">
-					<li ng-click="deleteJob(job)"><a class="dropdown-item" href="#">Delete</a></li>
+					<li><button type="button" class="dropdown-item" ng-click="deleteJob(job)">Delete</button></li>
 				</ul>
 			</div>
 			<button ng-if="!job.jobID" class="btn btn-default btn-block btn-sm" ng-click="createJob(job)">Create</button>

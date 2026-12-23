@@ -5,9 +5,9 @@
  * @TODO: transactions with commits/rollbacks
  **/ 
  
-var fs = require('fs');
+var fs = require('node:fs');
 var pg = require('pg');
-var path = require('path');
+var path = require('node:path');
 var bcrypt = require('bcrypt');
 var CronJob = require('cron').CronJob;
 var broadcaster = require('./broadcast.js');
@@ -89,6 +89,212 @@ function generateSuccessCallback(msg, successCallback){
 var plugins = [];
 var clients = [];
 var scheduledJobs = [];
+
+function findNamedAction(actions, name){
+	return (actions || []).find(function(action){
+		return action.name == name;
+	});
+}
+
+// The function a scheduled job runs, bound to its saved parameters (and client, for client plugins).
+function resolveJobAction(jobDetails){
+	if(!jobDetails.pluginID){
+		return undefined;
+	}
+	var parameters = module.exports.regroup(jobDetails.parameters, 'name', 'value');
+	if(!jobDetails.clientID){
+		var plugin = module.exports.getPluginByID(jobDetails.pluginID);
+		var pluginAction = findNamedAction(plugin.actions, jobDetails.action);
+		return pluginAction ? pluginAction.execute.bind(null, parameters) : undefined;
+	}
+	var client = module.exports.getClientByID(jobDetails.clientID);
+	var clientPlugin = Object.keys(client.plugins).map(function(pluginName){
+		return client.plugins[pluginName];
+	}).find(function(candidate){
+		return candidate.pluginID == jobDetails.pluginID;
+	});
+	var clientAction = clientPlugin ? findNamedAction(clientPlugin.actions, jobDetails.action) : undefined;
+	return clientAction ? clientAction.execute.bind(null, parameters, client) : undefined;
+}
+
+function scheduleJob(jobID, jobDetails, action, updateDB, onFailure){
+	var job;
+	try{
+		if(jobDetails.cron == '') throw new Error('Cron pattern cannot be empty');
+		job = new CronJob(jobDetails.cron, action, null, true);
+		scheduledJobs.push({
+			'jobID': jobID,
+			'job': job
+		});
+		
+		updateDB();
+		module.exports.log('Job "' + jobDetails.description + '" enabled');
+	}catch(exc){
+		if(job) job.stop();
+		if(onFailure) onFailure({
+			'error': 'Failed to schedule job (probably bad cron)',
+			'detail': (exc instanceof Error) ? exc.message : exc
+		});
+	}
+}
+
+function unscheduleJob(jobID){
+	var index = scheduledJobs.findIndex(function(scheduled){
+		return scheduled.jobID == jobID;
+	});
+	if(index >= 0){
+		scheduledJobs[index].job.stop();
+		scheduledJobs.splice(index, 1);
+	}
+}
+
+// Copies the database record of an installed plugin onto the loaded module; false if it is not installed yet.
+function mergeInstalledPluginRecord(plugin, pluginList){
+	var record = pluginList.find(function(installed){
+		return installed.name == plugin.name;
+	});
+	if(!record){
+		return false;
+	}
+	Object.keys(record).forEach(function(propertyName){
+		plugin[propertyName] = record[propertyName];
+	});
+	return true;
+}
+
+function onPluginInstalled(installedPlugin){
+	installedPlugin.onInstall();
+}
+
+function installNewPlugin(plugin){
+	if(plugin.clientDetails){
+		module.exports.installClientPlugin(plugin, onPluginInstalled);
+	}else{
+		module.exports.installPlugin(plugin, onPluginInstalled);
+	}
+}
+
+function applySavedPluginOptions(plugin, savedOptions){
+	if(!Array.isArray(plugin.options)){
+		return;
+	}
+	Object.keys(savedOptions).forEach(function(optionName){
+		var option = plugin.options.find(function(candidate){
+			return candidate.name == optionName;
+		});
+		if(option){
+			option.value = savedOptions[optionName];
+		}
+	});
+}
+
+// Runs once every plugin's saved options are loaded.
+function startLoadedPlugins(){
+	module.exports.reloadClients(function(){
+		plugins.forEach(function(plugin){
+			if(plugin.enabled){
+				plugin.onEnable();
+			}
+		});
+		module.exports.startJobs();
+	});
+}
+
+// SQL condition for one user search term; any value it needs is appended to params.
+function userSearchCondition(searchTerm, params){
+	var term = searchTerm.toLowerCase().replaceAll('"', '');
+	var separator = term.indexOf(':');
+	if(separator < 0){
+		params.push('%' + term + '%');
+		return '	AND (LOWER("firstName") LIKE $' + params.length +
+			'			OR LOWER("lastName") LIKE $' + params.length +
+			'			OR LOWER("email") LIKE $' + params.length +
+			'			OR LOWER("nfcID") LIKE $' + params.length +
+			'		)';
+	}
+	var field = term.substring(0, separator);
+	var value = term.substring(separator + 1);
+	if(field == 'group'){
+		params.push(value);
+		return '	AND (SELECT 0 < COUNT(0) FROM "userGroups" JOIN "groups" ON "userGroups"."groupID" = groups."groupID"  ' +
+			'		WHERE LOWER(groups.name)=$' + params.length +
+			'			AND "userGroups"."userID" = users."userID" ' +
+			'	)';
+	}
+	if(field == 'tag'){
+		params.push(value);
+		return '	AND (SELECT 0 < COUNT(0) FROM "userGroups" ' +
+			'				JOIN "groups" ON "userGroups"."groupID" = groups."groupID"  ' +
+			'				JOIN "groupAuthorizationTags" ON "userGroups"."groupID" = "groupAuthorizationTags"."groupID"  ' +
+			'				JOIN "authorizationTags" ON "authorizationTags"."tagID" = "groupAuthorizationTags"."tagID"  ' +
+			'		WHERE LOWER("authorizationTags"."name")=$' + params.length +
+			'			AND "userGroups"."userID" = users."userID" ' +
+			'	)';
+	}
+	module.exports.error('Unknown search verb: ' + term);
+	return '';
+}
+
+// Splits "a eq x and b eq y" into [["a", "eq", "x"], ["b", "eq", "y"]] at each word "and".
+function splitFilterClauses(filters){
+	var clauses = [[]];
+	filters.split(/\s/).forEach(function(word){
+		if(word === ''){
+			return;
+		}
+		if(word === 'and'){
+			clauses.push([]);
+		}else{
+			clauses.at(-1).push(word);
+		}
+	});
+	return clauses;
+}
+
+// Columns the log view may filter on, with the table each one lives in.
+var LOG_FILTER_COLUMNS = {
+	'firstName': 'users',
+	'lastName': 'users',
+	'email': 'users',
+	'logType': 'logs',
+	'message': 'logs',
+	'code': 'logs',
+};
+var LOG_FILTER_OPERATORS = {
+	'eq': '=',
+	'ge': '>=',
+	'le': '<=',
+};
+
+/**
+ * Turns a filter expression such as "firstName eq Dom and logType eq unlock" into SQL conditions.
+ * Column names and operators come only from the lists above and every search term is a query
+ * parameter (appended to params), so nothing from the request is ever spliced into the SQL text.
+ * Clauses that name an unknown column or operator are ignored.
+ **/
+function parseLogFilters(filters, params){
+	if(!filters){
+		return [];
+	}
+	var conditions = [];
+	splitFilterClauses(String(filters)).forEach(function(words){
+		var column = words[0];
+		var operator = LOG_FILTER_OPERATORS[words[1]];
+		if(!Object.hasOwn(LOG_FILTER_COLUMNS, column) || !operator){
+			return;
+		}
+		var term = words.slice(2).join(' ');
+		var qualifiedColumn = LOG_FILTER_COLUMNS[column] + '."' + column + '"';
+		if(column == 'logType'){
+			params.push(term.toLowerCase());
+			conditions.push(qualifiedColumn + ' ' + operator + ' $' + params.length);
+		}else{
+			params.push(term);
+			conditions.push('LOWER(' + qualifiedColumn + ') ' + operator + ' LOWER($' + params.length + ')');
+		}
+	});
+	return conditions;
+}
 
 module.exports = {
 	connectionParameters: connectionParameters,
@@ -232,44 +438,9 @@ module.exports = {
 			}
 
 			if(searchTerms){
-				if(searchTerms.constructor !== Array){
-					searchTerms = [searchTerms];
-				}
-
-				for(var i=0; i<searchTerms.length; i++){
-					var term = searchTerms[i].toLowerCase().replace(/"/g, '');
-					if(term.indexOf(':') > -1){
-						var termParts = term.split(':');
-						var field = term.substring(0, term.indexOf(':'));
-						var value = term.substring(field.length+1);
-						if(field == 'group'){
-							params.push(value);
-							sql += '	AND (SELECT 0 < COUNT(0) FROM "userGroups" JOIN "groups" ON "userGroups"."groupID" = groups."groupID"  ' +
-							'		WHERE LOWER(groups.name)=$' + params.length +
-							'			AND "userGroups"."userID" = users."userID" ' +
-							'	)';
-						}else if(field == 'tag'){
-							params.push(value);
-							sql += '	AND (SELECT 0 < COUNT(0) FROM "userGroups" ' +
-							'				JOIN "groups" ON "userGroups"."groupID" = groups."groupID"  ' +
-							'				JOIN "groupAuthorizationTags" ON "userGroups"."groupID" = "groupAuthorizationTags"."groupID"  ' +
-							'				JOIN "authorizationTags" ON "authorizationTags"."tagID" = "groupAuthorizationTags"."tagID"  ' +
-							'		WHERE LOWER("authorizationTags"."name")=$' + params.length +
-							'			AND "userGroups"."userID" = users."userID" ' +
-							'	)';
-						}else{
-							module.exports.error('Unknown search verb: ' + term);
-						}
-					}else{
-						var q = '%' + term + '%';
-						params.push(q);
-						sql += '	AND (LOWER("firstName") LIKE $' + params.length +
-							'			OR LOWER("lastName") LIKE $' + params.length +
-							'			OR LOWER("email") LIKE $' + params.length +
-							'			OR LOWER("nfcID") LIKE $' + params.length +
-							'		)';
-					}
-				}
+				[searchTerms].flat().forEach(function(searchTerm){
+					sql += userSearchCondition(searchTerm, params);
+				});
 			}
 			
 			return query(sql, params, onSuccess, onFailure);
@@ -809,61 +980,24 @@ module.exports = {
 		});
 		module.exports.getInstalledPlugins(function(pluginList){
 			var loadedPluginCount = 0;
-			// load plugins
-			for(var i=0; i<pluginFolders.length; i++){
-				var plugin = require('./plugins/' + pluginFolders[i] + '/index.js');
-				plugin.actionNames = Object.keys(plugin.actions);
-				var found = false;
-				for(var j=0; j<pluginList.length; j++){
-					if(pluginList[j].name == plugin.name){
-						for(var propertyName in pluginList[j]){
-							plugin[propertyName] = pluginList[j][propertyName];
-						}
-						found = true;
-						
-						break;
-					}
+			var setOptions = function(plugin, savedOptions){
+				applySavedPluginOptions(plugin, savedOptions);
+				if(++loadedPluginCount >= pluginFolders.length){
+					startLoadedPlugins();
+				}else{
+					module.exports.debug('Loaded plugin ' + plugin.name);
 				}
-				if(!found){
-					var onInstalled = function(plugin){
-						plugin.onInstall();
-					};
-					if(plugin.clientDetails){
-						module.exports.installClientPlugin(plugin, onInstalled);
-					}else{
-						module.exports.installPlugin(plugin, onInstalled);
-					}
+			};
+			// load plugins
+			pluginFolders.forEach(function(folder){
+				var plugin = require('./plugins/' + folder + '/index.js');
+				plugin.actionNames = Object.keys(plugin.actions);
+				if(!mergeInstalledPluginRecord(plugin, pluginList)){
+					installNewPlugin(plugin);
 				}
 				plugins.push(plugin);
-				
-				var setOptions = function(plugin, savedOptions){
-					for(var optionName in savedOptions){
-						var value = savedOptions[optionName];
-						for(var i=0; i<plugin.options.length; i++){
-							if(plugin.options[i].name == optionName){
-								plugin.options[i].value = value;
-								break;
-							}
-						}
-					}
-						
-					if(++loadedPluginCount >= pluginFolders.length){
-						// all plugins are loaded
-						module.exports.reloadClients(function(){
-							for(var i=0; i<plugins.length; i++){
-								if(plugins[i].enabled){
-									plugins[i].onEnable();
-								}
-							}
-							module.exports.startJobs();
-						});
-					}else{
-						backend.debug('Loaded plugin ' + plugin.name);
-					}
-				};
-				
 				module.exports.getPluginOptions(plugin.name, setOptions.bind(this, plugin));
-			}
+			});
 		});
 	},
 	
@@ -1038,10 +1172,10 @@ module.exports = {
 		
 		console.log(logType, message, userID ? userID : '', ',', code ? code : '');
 		
-		sql =
+		var sql =
 			'INSERT INTO logs (timestamp, "message", "logType", "userID", "code") ' +
 			'VALUES (EXTRACT(\'epoch\' FROM current_timestamp), $1, $2, $3, $4)';
-		params = [message, logType, userID, code];
+		var params = [message, logType, userID, code];
 		
 		if(!skipBroadcast){
 			var lookupFunction, lookupValue;
@@ -1080,63 +1214,21 @@ module.exports = {
 	},
 	
 	getFilteredLog: function(pageNumber, limit, filters, onSuccess, onFailure){
-		if(!limit) limit = 50;
-
-		var filterString = "";
-		if(filters) {
-			console.log("Parsing filters: " + filters);
-		
-			var filterList = filters.split("and");
-			console.log("filter list: " + filterList);
-			console.log(filterList.length);
-			for(var i = 0; i < filterList.length; i++) {
-				var newstring = "";
-				var filter = filterList[i].trim().split(' ');
-				console.log(filter);
-
-				if(filter[1] == 'eq') operator = '=';
-				if(filter[1] == 'ge') operator = '>=';
-				if(filter[1] == 'le') operator = '<=';
-
-				var table = 'logs';	
-				var term = "";
-			
-				if (filter[0] == 'firstName' || filter[0] == 'lastName') {
-					table = 'users';
-				}
-
-				for (var j =2; j<filter.length; j++){
-					term += filter[j] + ' ';
-				}
-				term = term.trim();
-
-				if (filter[0] == 'logType') {
-					newString = table + '."' + filter[0] + '"' + operator +'\'' + term.toLowerCase() + '\' ';
-				}
-				else {
-					newString = 'LOWER(' + table + '."' + filter[0] + '")' + operator +'LOWER(\'' + term + '\') ';				
-				}
-
-				if(filterString)
-					filterString += " AND "
-				filterString += newString;
-				console.log("SQL filter string: " + filterString);
-			}
-			if (filterString)
-				filterString = "WHERE " + filterString;
-		}
-		console.log("Final filter string: "+filterString);
-		console.log("end filters");
+		var pageSize = Number.parseInt(limit, 10) || 50;
+		var page = Math.max(Number.parseInt(pageNumber, 10) || 1, 1);
+		var params = [];
+		var conditions = parseLogFilters(filters, params);
+		var whereClause = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') + ' ' : '';
+		params.push(pageSize, pageSize * (page - 1));
 		var sql = 
 			'SELECT ' +
 			'	logs.*, ' +
 			'	users.email, users."firstName", users."lastName", users."nfcID" ' +
 			'FROM logs ' +
 			'	LEFT JOIN users ON logs."userID" = users."userID" ' +
-			filterString +
-			'ORDER BY "logID" DESC LIMIT ' + parseInt(limit) + ' OFFSET ' + parseInt(limit) + ' * ' + parseInt(pageNumber - 1);
-		console.log(sql);
-		return query(sql, [], onSuccess, onFailure);
+			whereClause +
+			'ORDER BY "logID" DESC LIMIT $' + (params.length - 1) + ' OFFSET $' + params.length;
+		return query(sql, params, onSuccess, onFailure);
 	},
 	
 	getRecentLog: function(limit, onSuccess, onFailure){
@@ -1336,68 +1428,18 @@ module.exports = {
 
 		if(enabled){
 			module.exports.getScheduledJob(jobID, function(jobDetails){
-				var action;
-
-				var parameters = backend.regroup(jobDetails.parameters, 'name', 'value');
-				if(jobDetails.pluginID){
-					if(jobDetails.clientID){
-						var client = module.exports.getClientByID(jobDetails.clientID);
-						for(var pluginName in client.plugins){
-							if(client.plugins[pluginName].pluginID == jobDetails.pluginID){
-								var actions = client.plugins[pluginName].actions;
-								for(var i=0; i<actions.length; i++){
-									if(actions[i].name == jobDetails.action){
-										action = actions[i].execute.bind(this, parameters, client);
-										break;
-									}
-								}
-							}
-						}
-					}else{
-						var plugin = module.exports.getPluginByID(jobDetails.pluginID);
-						for(var i=0; i<plugin.actions.length; i++){
-							if(plugin.actions[i].name == jobDetails.action){
-								action = plugin.actions[i].execute.bind(this, parameters);
-								break;
-							}
-						}
-						// go through all of the plugin actions
-					}
-				}
-				
+				var action = resolveJobAction(jobDetails);
 				if(!action){
 					onFailure({
 						'error': 'Failed to schedule job',
 						'detail': 'Could not determine action'
 					});
 				}else{
-					try{
-						if(jobDetails.cron == '') throw 'Cron pattern cannot be empty';
-						var job = new CronJob(jobDetails.cron, action, null, true);
-						scheduledJobs.push({
-							'jobID': jobID,
-							'job': job
-						});
-						
-						updateDB();
-						module.exports.log('Job "' + jobDetails.description + '" enabled');
-					}catch(exc){
-						if(job) job.stop();
-						if(onFailure) onFailure({
-							'error': 'Failed to schedule job (probably bad cron)',
-							'detail': exc
-						});
-					}
+					scheduleJob(jobID, jobDetails, action, updateDB, onFailure);
 				}
 			});
 		}else{
-			for(var i=0; i<scheduledJobs.length; i++){
-				if(scheduledJobs[i].jobID == jobID){
-					scheduledJobs[i].job.stop();
-					scheduledJobs.splice(i, 1);
-					break;
-				}
-			}
+			unscheduleJob(jobID);
 			updateDB();
 			module.exports.getScheduledJob(jobID, function(jobDetails){
 				module.exports.log('Job "' + jobDetails.description + '" disabled');

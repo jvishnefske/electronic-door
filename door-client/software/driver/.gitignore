@@ -1,0 +1,5 @@
+.pio/
+build-host/
+build-fuzz/
+fuzz/artifacts/
+seed-corpus/

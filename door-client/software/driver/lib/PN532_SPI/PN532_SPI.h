@@ -11,7 +11,7 @@ public:
     
     void begin();
     void wakeup();
-    int8_t writeCommand(const uint8_t *header, uint8_t hlen, const uint8_t *body = 0, uint8_t blen = 0);
+    int8_t writeCommand(const uint8_t *header, uint8_t hlen, const uint8_t *body = nullptr, uint8_t blen = 0);
 
     int16_t readResponse(uint8_t buf[], uint8_t len, uint16_t timeout);
     
@@ -21,8 +21,10 @@ private:
     uint8_t command;
     
     boolean isReady();
-    void writeFrame(const uint8_t *header, uint8_t hlen, const uint8_t *body = 0, uint8_t blen = 0);
+    void writeFrame(const uint8_t *header, uint8_t hlen, const uint8_t *body = nullptr, uint8_t blen = 0);
     int8_t readAckFrame();
+    bool readFrameStart();
+    int16_t readFrame(uint8_t buf[], uint8_t len);
     
     inline void write(uint8_t data) {
         _spi->transfer(data);

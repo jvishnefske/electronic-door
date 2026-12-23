@@ -13,13 +13,15 @@
 
 #include "PN532.h"
 
-#define NDEF_MAX_LENGTH 128  // altough ndef can handle up to 0xfffe in size, arduino cannot.
+constexpr uint16_t NDEF_MAX_LENGTH = 128;  // altough ndef can handle up to 0xfffe in size, arduino cannot.
+constexpr uint8_t COMPATIBILITY_CONTAINER_SIZE = 15;
+constexpr uint8_t APDU_BUFFER_SIZE = 128;
 typedef enum {COMMAND_COMPLETE, TAG_NOT_FOUND, FUNCTION_NOT_SUPPORTED, MEMORY_FAILURE, END_OF_FILE_BEFORE_REACHED_LE_BYTES} responseCommand;
 
 class EmulateTag{
 
 public:
-EmulateTag(PN532Interface &interface) : pn532(interface), uidPtr(0), tagWrittenByInitiator(false), tagWriteable(true), updateNdefCallback(0) { }
+explicit EmulateTag(PN532Interface &interface) : pn532(interface) { }
   
   bool init();
 
@@ -28,7 +30,7 @@ EmulateTag(PN532Interface &interface) : pn532(interface), uidPtr(0), tagWrittenB
   /*
    * @param uid pointer to byte array of length 3 (uid is 4 bytes - first byte is fixed) or zero for uid 
    */
-  void setUid(uint8_t* uid = 0);
+  void setUid(uint8_t* uid = nullptr);
 
   void setNdefFile(const uint8_t* ndef, const int16_t ndefLength);
 
@@ -60,11 +62,21 @@ EmulateTag(PN532Interface &interface) : pn532(interface), uidPtr(0), tagWrittenB
 private:
   PN532 pn532;
   uint8_t ndef_file[NDEF_MAX_LENGTH];
-  uint8_t* uidPtr;
-  bool tagWrittenByInitiator;
-  bool tagWriteable;
-  void (*updateNdefCallback)(uint8_t *ndef, uint16_t length);
+  uint8_t* uidPtr = nullptr;
+  bool tagWrittenByInitiator = false;
+  bool tagWriteable = true;
+  void (*updateNdefCallback)(uint8_t *ndef, uint16_t length) = nullptr;
 
+  enum tag_file { NONE, CC, NDEF };   // CC ... Compatibility Container
+  tag_file currentFile = NONE;
+  uint8_t compatibilityContainer[COMPATIBILITY_CONTAINER_SIZE] = {};
+
+  void buildCompatibilityContainer();
+  bool exchangeApdu(uint8_t* rwbuf, uint8_t size);
+  uint8_t handleApdu(uint8_t* rwbuf, uint8_t received);
+  uint8_t handleSelect(uint8_t* rwbuf);
+  uint8_t handleReadBinary(uint8_t* rwbuf);
+  uint8_t handleUpdateBinary(uint8_t* rwbuf, uint8_t received);
   void setResponse(responseCommand cmd, uint8_t* buf, uint8_t* sendlen, uint8_t sendlenOffset = 0);
 };
 

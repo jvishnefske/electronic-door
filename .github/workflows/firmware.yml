@@ -1,0 +1,98 @@
+name: door-client firmware
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+    paths:
+      - 'door-client/software/driver/**'
+      - '.github/workflows/firmware.yml'
+  pull_request:
+    paths:
+      - 'door-client/software/driver/**'
+      - '.github/workflows/firmware.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DRIVER_DIR: door-client/software/driver
+  PLATFORMIO_VERSION: '6.2.0'
+
+jobs:
+  host-tests:
+    name: Protocol unit tests (host, ASan/UBSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install toolchain
+        run: sudo apt-get update -q && sudo apt-get install -y -q clang ninja-build
+      - name: clang + sanitizers
+        run: |
+          CXX=clang++ cmake -S "$DRIVER_DIR/host" -B build-asan -G Ninja -DDOOR_SANITIZE=ON
+          cmake --build build-asan
+          ctest --test-dir build-asan --output-on-failure
+      - name: gcc
+        run: |
+          CXX=g++ cmake -S "$DRIVER_DIR/host" -B build-gcc -G Ninja
+          cmake --build build-gcc
+          ctest --test-dir build-gcc --output-on-failure
+
+  build:
+    name: Build firmware (PlatformIO, uno)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ env.PLATFORMIO_VERSION }}-${{ hashFiles('door-client/software/driver/platformio.ini') }}
+      - name: Install PlatformIO
+        run: python -m pip install --only-binary ':all:' "platformio==${PLATFORMIO_VERSION}"
+      - name: Build
+        run: pio run -d "$DRIVER_DIR" -e uno
+      - name: Collect binaries
+        run: |
+          mkdir -p dist
+          cp "$DRIVER_DIR/.pio/build/uno/firmware.hex" dist/door-client-uno.hex
+          cp "$DRIVER_DIR/.pio/build/uno/firmware.elf" dist/door-client-uno.elf
+          (cd dist && sha256sum door-client-uno.hex door-client-uno.elf > sha256sums.txt && cat sha256sums.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: door-client-firmware
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [host-tests, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: door-client-firmware
+          path: dist
+      - name: Verify checksums
+        working-directory: dist
+        run: sha256sum -c sha256sums.txt
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "door-client $TAG" \
+            --notes "Door client firmware for the Arduino Uno (ATmega328P). Flash with: avrdude -p atmega328p -c stk500v2 -P usb -U flash:w:door-client-uno.hex:i" \
+            --verify-tag

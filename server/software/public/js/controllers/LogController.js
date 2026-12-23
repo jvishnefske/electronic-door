@@ -3,27 +3,18 @@ app.controller('logCtrl', function($scope, $http, authenticationService, ajaxChe
 	$scope.pageNumber=1;
 	$scope.pageNumberBox=1;
 
-	$scope.loadLog = function(params){
+	$scope.loadLog = function(){
 		$scope.log = null;
-		params='';
+		const filters = [];
 		if($scope.firstNameFilter)
-			params = params + "firstName+eq+" + $scope.firstNameFilter;		
-		if($scope.lastNameFilter){
-			if(params)
-				params = params + "+and+";
-			params = params + "lastName+eq+" + $scope.lastNameFilter;
-		}
-		if($scope.logTypeFilter){
-			if(params)
-				params = params + "+and+";
-			params = params + "logType+eq+" + $scope.logTypeFilter;
-		}		
-		if($scope.messageFilter){
-			if(params)
-				params = params + "+and+";
-			params = params + "message+eq+" + $scope.messageFilter;
-		}
-		params = '$filter=' + params;
+			filters.push("firstName+eq+" + $scope.firstNameFilter);
+		if($scope.lastNameFilter)
+			filters.push("lastName+eq+" + $scope.lastNameFilter);
+		if($scope.logTypeFilter)
+			filters.push("logType+eq+" + $scope.logTypeFilter);
+		if($scope.messageFilter)
+			filters.push("message+eq+" + $scope.messageFilter);
+		let params = '$filter=' + filters.join("+and+");
 		params += "&$page=" + $scope.pageNumberBox;
 		console.log("log filter params: " + params);
 		$http.get('/api/log?'+params).success(function(response){

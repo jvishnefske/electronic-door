@@ -3,23 +3,23 @@
 	<div class="row">
 		<div class="col-md-12 col-sm-12">
 			<span simple-toggle class="btn btn-default btn-sm pull-right" ng-model="isOpened" title="Settings">⚙</span>
-			<span class="btn btn-default text-danger btn-sm pull-right" ng-if="isOpened" title="Remove client" ng-click="removeClient(client)">✖</span>
-			<h4 class="pull-left" ng-click="isOpened = !isOpened">{{client.name}}</h4>
+			<button type="button" class="btn btn-default text-danger btn-sm pull-right" ng-if="isOpened" title="Remove client" ng-click="removeClient(client)">✖</button>
+			<h4 class="pull-left"><button type="button" class="btn btn-link heading-toggle" ng-click="isOpened = !isOpened">{{client.name}}</button></h4>
 		</div>
 	</div>
 	<div uib-collapse="!isOpened" style="clear: both">
 		<div class="row">
 			<div class="col-md-4 col-sm-4 nopad">ID</div>
-			<div class="col-md-8 col-sm-8"><input class="form-control input-sm" type="text" ng-model="client.clientID" ng-model-options="{debounce: 1500}" ng-change="updateClient(client)"/></div>
+			<div class="col-md-8 col-sm-8"><label class="sr-only" for="client-id-{{$id}}">Client ID</label><input id="client-id-{{$id}}" class="form-control input-sm" type="text" ng-model="client.clientID" ng-model-options="{debounce: 1500}" ng-change="updateClient(client)"/></div>
 		</div>
 		<div class="row">
 			<div class="col-md-4 col-sm-4 nopad">Name</div>
-			<div class="col-md-8 col-sm-8"><input class="form-control input-sm" type="text" ng-model="client.name"  ng-model-options="{debounce: 1500}" ng-change="updateClient(client)"/></div>
+			<div class="col-md-8 col-sm-8"><label class="sr-only" for="client-name-{{$id}}">Client name</label><input id="client-name-{{$id}}" class="form-control input-sm" type="text" ng-model="client.name"  ng-model-options="{debounce: 1500}" ng-change="updateClient(client)"/></div>
 		</div>
 		<div class="row">
 			<div class="col-md-4 col-sm-4 nopad">Add plugin</div>
 			<div class="col-md-8 col-sm-8">
-				<select class="form-control input-sm" ng-change="createClientPluginAssociation(client)" ng-model="client.newPlugin">
+				<label class="sr-only" for="client-add-plugin-{{$id}}">Add plugin</label><select id="client-add-plugin-{{$id}}" class="form-control input-sm" ng-change="createClientPluginAssociation(client)" ng-model="client.newPlugin">
 					<option disabled selected hidden value=""> - Available plugins - </option>
 					<option ng-repeat="plugin in clientPlugins"
 						value="{{plugin.name}}"
@@ -44,13 +44,13 @@
 				<div class="col-md-4 col-sm-4 nopad">{{option.name}}</div>
 				<div class="col-md-7 col-sm-7 nopad">
 					<div ng-switch-when="tune" class="input-group">
-						<input class="form-control input-sm" type="text" ng-model="option.value" ng-change="saveClientPluginOption(client, plugin, option)" ng-model-options="{debounce: 1500}" ng-trim="false"/>
+						<label class="sr-only" for="client-tune-option-{{$id}}">{{option.name}}</label><input id="client-tune-option-{{$id}}" class="form-control input-sm" type="text" ng-model="option.value" ng-change="saveClientPluginOption(client, plugin, option)" ng-model-options="{debounce: 1500}" ng-trim="false"/>
 						<div class="input-group-btn">
 							<button class="btn btn-sm btn-default" ng-click="playTune(option.value)">♪</button>
 						</div>
 					</div>
 					<div ng-switch-default>
-						<input class="form-control input-sm" type="text" ng-model="option.value" ng-change="saveClientPluginOption(client, plugin, option)" ng-model-options="{debounce: 1500}" ng-trim="false"/>
+						<label class="sr-only" for="client-option-{{$id}}">{{option.name}}</label><input id="client-option-{{$id}}" class="form-control input-sm" type="text" ng-model="option.value" ng-change="saveClientPluginOption(client, plugin, option)" ng-model-options="{debounce: 1500}" ng-trim="false"/>
 					</div>
 				</div>
 			</div>

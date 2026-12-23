@@ -3,7 +3,7 @@
 #########################
 # Database configuration
 #########################
-if [ "$1" = "" ]; then
+if [[ -z "$1" ]]; then
 	echo "Nah."
 	exit 1
 fi

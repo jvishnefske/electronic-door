@@ -3,14 +3,14 @@
 #include "PN532_debug.h"
 
 // LLCP PDU Type Values
-#define PDU_SYMM    0x00
-#define PDU_PAX     0x01
-#define PDU_CONNECT 0x04
-#define PDU_DISC    0x05
-#define PDU_CC      0x06
-#define PDU_DM      0x07
-#define PDU_I       0x0c
-#define PDU_RR      0x0d
+constexpr uint8_t PDU_SYMM = 0x00;
+constexpr uint8_t PDU_PAX = 0x01;
+constexpr uint8_t PDU_CONNECT = 0x04;
+constexpr uint8_t PDU_DISC = 0x05;
+constexpr uint8_t PDU_CC = 0x06;
+constexpr uint8_t PDU_DM = 0x07;
+constexpr uint8_t PDU_I = 0x0c;
+constexpr uint8_t PDU_RR = 0x0d;
 
 uint8_t LLCP::SYMM_PDU[2] = {0, 0};
 

@@ -5,12 +5,12 @@
 #include "definitions.h"
 #include "utils.h"
 
-#define STRIKE_HIGH_TIME  1000
-#define HOLD_DUTY_CYCLE   1023
+constexpr uint32_t STRIKE_HIGH_TIME = 1000;
+constexpr uint16_t HOLD_DUTY_CYCLE = 1023;
 
 class Strike  {
   public:
-    Strike(byte sPin);
+    explicit Strike(byte sPin);
     void Lock();
     void Unlock(uint16_t duration = 0);
     void Update();
@@ -18,10 +18,10 @@ class Strike  {
     bool HoldingOpen();
   private:
     byte strikePin;
-    bool locked;
-    bool holdingOpen;
-    uint32_t unlockTime;
-    uint32_t unlockDuration;
+    bool locked = true;
+    bool holdingOpen = false;
+    uint32_t unlockTime = 0;
+    uint32_t unlockDuration = 0;
 };
 
 #endif

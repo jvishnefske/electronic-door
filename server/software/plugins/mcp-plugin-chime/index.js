@@ -52,8 +52,7 @@ module.exports = {
 				}
 			],
 			'execute': function(parameters, callback){
-				throw 'Not yet implemented';
-				if(callback) callback();
+				throw new Error('Not yet implemented');
 			},
 		}
 	],

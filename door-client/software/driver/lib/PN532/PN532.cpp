@@ -835,7 +835,7 @@ int16_t PN532::tgGetData(uint8_t *buf, uint8_t len)
 bool PN532::tgSetData(const uint8_t *header, uint8_t hlen, const uint8_t *body, uint8_t blen)
 {
     if (hlen > (sizeof(pn532_packetbuffer) - 1)) {
-        if ((body != 0) || (header == pn532_packetbuffer)) {
+        if ((body != nullptr) || (header == pn532_packetbuffer)) {
             DMSG("tgSetData:buffer too small\n");
             return false;
         }

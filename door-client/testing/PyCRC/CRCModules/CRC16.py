@@ -31,8 +31,8 @@ class CRC16(object):
                 tmp = crcValue ^ ord(c)
                 crcValue = (c_ushort(crcValue >> 8).value) ^ int(self.crc16_tab[(tmp & 0x00ff)], 0)
             return crcValue
-        except Exception, e:
-            print "EXCEPTION(calculate): {}".format(e)
+        except Exception as e:
+            print("EXCEPTION(calculate): {}".format(e))
 
 
     def init_crc16(self):

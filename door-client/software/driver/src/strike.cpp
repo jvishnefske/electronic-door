@@ -1,9 +1,7 @@
 #include "strike.h"
 
-Strike::Strike(byte sPin)  {
-  strikePin = sPin;
+Strike::Strike(byte sPin) : strikePin(sPin)  {
   pinMode(strikePin, OUTPUT);
-  this->locked = true;
 }
 
 void Strike::Lock()  {

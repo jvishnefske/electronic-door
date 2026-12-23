@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 # -*- coding: utf-8 -*-
 '''
 MakeICT/Bluebird Arthouse Electronic Door Entry
@@ -16,9 +16,11 @@ import wiringpi2
 import RPi.GPIO as GPIO  
 GPIO.setmode(GPIO.BCM) 
 
+NFC_LIST = '/usr/bin/nfc-list'
+NFC_READ = '/home/pi/code/makeictelectronicdoor/nfc-read'
+
 class InterfaceControl(object):
 	def __init__(self):
-		Pi_rev = wiringpi2.piBoardRev()	#@TODO: use this?
 		self.GPIOS = {
 			'internal_buzzer': 11,
 			'latch': 7,
@@ -40,27 +42,18 @@ class InterfaceControl(object):
 		
 		GPIO.setup(9, GPIO.IN)  
 		GPIO.setup(10, GPIO.IN)  
-		#GPIO.add_event_detect(9, GPIO.FALLING, callback=self.arm_security, bouncetime=300)
 		#Set up Hardware PWM - Only works on GPIO 18 (Phys 12)
 		wiringpi2.pwmSetMode(0)				# set PWM to markspace mode
 		wiringpi2.pinMode(self.GPIOS['buzzer'], 2)      # set pin to PWM mode
 		wiringpi2.pwmSetClock(750)   			# set HW PWM clock division (frequency)
 		wiringpi2.pwmWrite(self.GPIOS['buzzer'], 0)
 		
-		proc = subprocess.Popen(['nfc-list'], stderr=subprocess.PIPE)
-		result = proc.stderr.read()
-		self.PN532 = False if 'Timeout' in result else True
+		# A PN532 reader answers nfc-list; without one, fall back to the MFRC522 on SPI.
+		result = subprocess.run([NFC_LIST], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=False)
+		self.PN532 = 'Timeout' not in result.stderr
 		if not self.PN532:
 			self.nfc = NFC.MFRC522()
-#		self.setInterrupts()
-				
-#	def arm_security():
-#                print "big button pressed!"
-#		#subprocess.Popen(['/home/pi/code/makeictelectronicdoor/vista/arm-away.sh'])
-#		return True
 
-#	def setInterrupts(self):					
-#		wiringpi2.wiringPiISR(self.GPIOS['doorStatus1'], 2,self.arm_security)
 	def nfcGetUID(self):
 		'''
 		Read an NFC card if one is in range and return its UID
@@ -73,17 +66,14 @@ class InterfaceControl(object):
 		loops = 0
 		while loops < 1:
 			if self.PN532:
-				proc = subprocess.Popen("/home/pi/code/makeictelectronicdoor/nfc-read", stdout=subprocess.PIPE)
-				
-				(nfcID, err) = proc.communicate()
-				nfcID = nfcID.strip()
-				if nfcID:
-					return nfcID
+				result = subprocess.run([NFC_READ], stdout=subprocess.PIPE, text=True, check=False)
+				nfc_id = result.stdout.strip()
+				if nfc_id:
+					return nfc_id
 			else:
 				# Scan for cards    
-				(status,TagType) = self.nfc.MFRC522_Request(self.nfc.PICC_REQIDL)
+				(status, _) = self.nfc.MFRC522_Request(self.nfc.PICC_REQIDL)
 				# If a card is found
-				print status
 				if status == self.nfc.MI_OK:
 					# Get the UID of the card
 					(status,uid) = self.nfc.MFRC522_Anticoll()
@@ -181,7 +171,7 @@ class InterfaceControl(object):
 		  blinkCount (int): number of time to blink (default 3)
 		  blinkPeriod (float): on/off duration in seconds (default 0.25)
 		'''
-		for i in range(blinkCount):
+		for _ in range(blinkCount):
 			self.output('deny_LED', True)
 			self.setBuzzerOn(True)
 			time.sleep(blinkPeriod)

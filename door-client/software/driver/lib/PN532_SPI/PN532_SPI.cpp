@@ -3,9 +3,9 @@
 #include "PN532_debug.h"
 #include "Arduino.h"
 
-#define STATUS_READ     2
-#define DATA_WRITE      1
-#define DATA_READ       3
+constexpr uint8_t STATUS_READ = 2;
+constexpr uint8_t DATA_WRITE = 1;
+constexpr uint8_t DATA_READ = 3;
 
 PN532_SPI::PN532_SPI(SPIClass &spi, uint8_t ss)
 {
@@ -74,69 +74,74 @@ int16_t PN532_SPI::readResponse(uint8_t buf[], uint8_t len, uint16_t timeout)
     digitalWrite(_ss, LOW);
     delay(1);
 
-    int16_t result;
-    do {
-        write(DATA_READ);
-
-        if (0x00 != read()      ||       // PREAMBLE
-                0x00 != read()  ||       // STARTCODE1
-                0xFF != read()           // STARTCODE2
-           ) {
-
-            result = PN532_INVALID_FRAME;
-            break;
-        }
-
-        uint8_t length = read();
-        if (0 != (uint8_t)(length + read())) {   // checksum of length
-            result = PN532_INVALID_FRAME;
-            break;
-        }
-
-        uint8_t cmd = command + 1;               // response command
-        if (PN532_PN532TOHOST != read() || (cmd) != read()) {
-            result = PN532_INVALID_FRAME;
-            break;
-        }
-
-        DMSG("read:  ");
-        DMSG_HEX(cmd);
-
-        length -= 2;
-        if (length > len) {
-            for (uint8_t i = 0; i < length; i++) {
-                DMSG_HEX(read());                 // dump message
-            }
-            DMSG("\nNot enough space\n");
-            read();
-            read();
-            result = PN532_NO_SPACE;  // not enough space
-            break;
-        }
-
-        uint8_t sum = PN532_PN532TOHOST + cmd;
-        for (uint8_t i = 0; i < length; i++) {
-            buf[i] = read();
-            sum += buf[i];
-
-            DMSG_HEX(buf[i]);
-        }
-        DMSG('\n');
-
-        uint8_t checksum = read();
-        if (0 != (uint8_t)(sum + checksum)) {
-            DMSG("checksum is not ok\n");
-            result = PN532_INVALID_FRAME;
-            break;
-        }
-        read();         // POSTAMBLE
-
-        result = length;
-    } while (0);
-
+    const int16_t result = readFrame(buf, len);
     digitalWrite(_ss, HIGH);
 
     return result;
+}
+
+// PREAMBLE (0x00), STARTCODE1 (0x00), STARTCODE2 (0xFF); stops reading at the first byte that does not match
+bool PN532_SPI::readFrameStart()
+{
+    if (read() != 0x00) {
+        return false;
+    }
+    if (read() != 0x00) {
+        return false;
+    }
+    return read() == 0xFF;
+}
+
+// Reads one response frame (after the slave has been selected); returns the payload length or an error.
+int16_t PN532_SPI::readFrame(uint8_t buf[], uint8_t len)
+{
+    write(DATA_READ);
+
+    if (!readFrameStart()) {
+        return PN532_INVALID_FRAME;
+    }
+
+    uint8_t length = read();
+    if (0 != (uint8_t)(length + read())) {   // checksum of length
+        return PN532_INVALID_FRAME;
+    }
+
+    uint8_t cmd = command + 1;               // response command
+    if (PN532_PN532TOHOST != read() || (cmd) != read()) {
+        return PN532_INVALID_FRAME;
+    }
+
+    DMSG("read:  ");
+    DMSG_HEX(cmd);
+
+    length -= 2;
+    if (length > len) {
+        for (uint8_t i = 0; i < length; i++) {
+            DMSG_HEX(read());                 // dump message
+        }
+        DMSG("\nNot enough space\n");
+        read();
+        read();
+        return PN532_NO_SPACE;  // not enough space
+    }
+
+    uint8_t sum = PN532_PN532TOHOST + cmd;
+    for (uint8_t i = 0; i < length; i++) {
+        buf[i] = read();
+        sum += buf[i];
+
+        DMSG_HEX(buf[i]);
+    }
+    DMSG('\n');
+
+    uint8_t checksum = read();
+    if (0 != (uint8_t)(sum + checksum)) {
+        DMSG("checksum is not ok\n");
+        return PN532_INVALID_FRAME;
+    }
+    read();         // POSTAMBLE
+
+    return length;
 }
 
 boolean PN532_SPI::isReady()

@@ -9,30 +9,25 @@ app.factory('clientService', function($http, ajaxChecker) {
 		'reload': function(){
 			$http.get('/api/clients').success(function(response){
 				if(ajaxChecker.checkAjax(response)){
-					var clients = response;
-					for(var i=0; i<clients.length; i++){
-						clients[i].oldID = clients[i].clientID;
-						
-						var found = false;
-						for(var j=0; j<clientService.clients.length; j++){
-							if(clientService.clients[j].clientID == clients[i].clientID){
-								for(var k in clients[i]){
-									clientService.clients[j][k] = clients[i][k];
-								}
-								found = true;
-								break;
-							}
-						}
-						if(!found){
-							clientService.clients.push(clients[i]);
-						}
-					}
-					for(var i=0; i<clientService.onLoadListeners.length; i++){
-						clientService.onLoadListeners[i]();
-					}
+					response.forEach(clientService.merge);
+					clientService.onLoadListeners.forEach(function(listener){
+						listener();
+					});
 					clientService.loaded = true;
 				}
 			});
+		},
+		// Updates the matching known client in place (views hold references to it), or adds a new one.
+		'merge': function(client){
+			client.oldID = client.clientID;
+			var known = clientService.clients.find(function(candidate){
+				return candidate.clientID == client.clientID;
+			});
+			if(known){
+				angular.extend(known, client);
+			}else{
+				clientService.clients.push(client);
+			}
 		},
 	};
 	

@@ -81,11 +81,11 @@ void PN532::PrintHexChar(const uint8_t *data, const uint32_t numBytes)
     }
     Serial.print("    ");
     for (uint8_t i = 0; i < numBytes; i++) {
-        char c = data[i];
+        const uint8_t c = data[i];
         if (c <= 0x1f || c > 0x7f) {
             Serial.print('.');
         } else {
-            Serial.print(c);
+            Serial.print(static_cast<char>(c));
         }
     }
     Serial.println("");
@@ -564,7 +564,7 @@ uint8_t PN532::mifareclassic_WriteNDEFURI (uint8_t sectorNumber, uint8_t uriIden
     // in NDEF records
 
     // Setup the sector buffer (w/pre-formatted TLV wrapper and NDEF message)
-    uint8_t sectorbuffer1[16] = {0x00, 0x00, 0x03, len + 5, 0xD1, 0x01, len + 1, 0x55, uriIdentifier, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    uint8_t sectorbuffer1[16] = {0x00, 0x00, 0x03, static_cast<uint8_t>(len + 5), 0xD1, 0x01, static_cast<uint8_t>(len + 1), 0x55, uriIdentifier, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
     uint8_t sectorbuffer2[16] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
     uint8_t sectorbuffer3[16] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
     uint8_t sectorbuffer4[16] = {0xD3, 0xF7, 0xD3, 0xF7, 0xD3, 0xF7, 0x7F, 0x07, 0x88, 0x40, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
@@ -697,8 +697,6 @@ uint8_t PN532::mifareultralight_WritePage (uint8_t page, uint8_t *buffer)
 /**************************************************************************/
 bool PN532::inDataExchange(uint8_t *send, uint8_t sendLength, uint8_t *response, uint8_t *responseLength)
 {
-    uint8_t i;
-
     pn532_packetbuffer[0] = 0x40; // PN532_COMMAND_INDATAEXCHANGE;
     pn532_packetbuffer[1] = inListedTag;
 
@@ -835,7 +833,7 @@ int16_t PN532::tgGetData(uint8_t *buf, uint8_t len)
 bool PN532::tgSetData(const uint8_t *header, uint8_t hlen, const uint8_t *body, uint8_t blen)
 {
     if (hlen > (sizeof(pn532_packetbuffer) - 1)) {
-        if ((body != 0) || (header == pn532_packetbuffer)) {
+        if ((body != nullptr) || (header == pn532_packetbuffer)) {
             DMSG("tgSetData:buffer too small\n");
             return false;
         }

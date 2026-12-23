@@ -82,6 +82,7 @@ tbody>tr:first-child>td {
 	z-index: 999;
 	text-align: left;
 	padding: 0.25em;
+	color: #fff;
 }
 
 #message-log .error{
@@ -90,10 +91,6 @@ tbody>tr:first-child>td {
 
 #message-log .debug{
 	color: #ff0;
-}
-
-#message-log {
-	color: #fff;
 }
 
 #message-log .message-list {
@@ -120,9 +117,6 @@ table.clientActionParameters {
 	margin: 0.5em;
 }
 
-.actions {
-}
-
 .actions button {
 	width: 45%;
 	margin: 2%;
@@ -131,4 +125,31 @@ table.clientActionParameters {
 .nopad {
 	padding: 0;
 	margin: 0;
+}
+
+/* Menu entries are buttons (keyboard accessible); make them look like Bootstrap's menu links. */
+.dropdown-menu > li > button {
+	display: block;
+	width: 100%;
+	padding: 3px 20px;
+	clear: both;
+	font-weight: normal;
+	line-height: 1.42857143;
+	text-align: left;
+	white-space: nowrap;
+	color: inherit;
+	background: none;
+	border: 0;
+}
+
+.dropdown-menu > li > button:hover,
+.dropdown-menu > li > button:focus {
+	background-color: rgba(255, 255, 255, 0.1);
+}
+
+h4 > .heading-toggle {
+	padding: 0;
+	font-size: inherit;
+	font-weight: inherit;
+	color: inherit;
 }

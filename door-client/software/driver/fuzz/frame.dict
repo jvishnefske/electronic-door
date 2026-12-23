@@ -1,0 +1,10 @@
+# RS-485 frame bytes (start, stop, escape) and function codes
+"\xfa"
+"\xfb"
+"\xfe"
+"\xfe\xfa"
+"\xfe\xfb"
+"\xfe\xfe"
+"\xaa"
+"\xcc"
+"\xff"

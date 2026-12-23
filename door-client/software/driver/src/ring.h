@@ -7,15 +7,15 @@
   #include <avr/power.h>
 #endif
 #include "definitions.h"
+#include "messages.h"
 
-#define M_SAME   0
-#define M_SOLID  1
-#define M_FLASH  2
-#define M_PULSE  3
-#define M_CHASE  4
-#define M_HEART  5
+constexpr uint8_t M_SAME = 0;
+constexpr uint8_t M_SOLID = 1;
+constexpr uint8_t M_FLASH = 2;
+constexpr uint8_t M_PULSE = 3;
+constexpr uint8_t M_CHASE = 4;
+constexpr uint8_t M_HEART = 5;
 
-#define COLOR    Adafruit_NeoPixel::Color
 
 class Ring {
   public:
@@ -37,33 +37,26 @@ class Ring {
   private:
     uint8_t num_LEDs;
     uint8_t pin;
-    uint8_t mode;
+    uint8_t mode = M_SAME;
     Adafruit_NeoPixel pixels;
-    uint32_t last_change;
-    uint32_t color1;
-    uint32_t color2;
-    byte dim[3];
+    uint32_t last_change = millis();
+    uint32_t color1 = 0;
+    uint32_t color2 = 0;
+    byte dim[3] = {0, 0, 0};
 
-    uint16_t period;
-    byte index;
-    uint8_t state;
+    uint16_t period = 0;
+    byte index = 0;
+    uint8_t state = 0;
 
-    uint8_t tempMode;
-    uint16_t tempDuration;
-    uint32_t tempStarted;
-    uint32_t tempColor1;
-    uint32_t tempColor2;
-    byte tempPeriod;
-    byte tempIndex;
+    uint8_t tempMode = M_SAME;
+    uint16_t tempDuration = 0;
+    uint32_t tempStarted = 0;
+    uint32_t tempColor1 = 0;
+    uint32_t tempColor2 = 0;
+    byte tempPeriod = 0;
+    byte tempIndex = 0;
 };
 
-struct lightMode  {
-  uint8_t mode;
-  uint32_t color1;
-  uint32_t color2;
-  uint16_t period;
-  uint16_t duration;
-};
 
 
 #endif
