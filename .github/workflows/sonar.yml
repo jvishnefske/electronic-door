@@ -1,0 +1,110 @@
+name: SonarCloud
+
+# CI analysis, so SonarCloud gets the test coverage reports (automatic analysis can't import
+# them). Needs the SONAR_TOKEN secret and automatic analysis turned off in SonarCloud.
+on:
+  push:
+    branches: [master]
+  pull_request:
+    # ready_for_review re-runs the scan when a draft is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonar-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DRIVER_DIR: door-client/software/driver
+
+jobs:
+  coverage:
+    name: coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Install tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ninja-build
+          python -m pip install --only-binary ':all:' "gcovr==8.4" "pytest==9.2.0" "pytest-cov==7.1.0" "passlib==1.7.4"
+
+      # Door client protocol code: the host unit tests of firmware.yml, built with gcov.
+      - name: C++ host tests with coverage
+        run: |
+          CXX=g++ cmake -S "$DRIVER_DIR/host" -B build-cov -G Ninja -DDOOR_COVERAGE=ON
+          cmake --build build-cov
+          ctest --test-dir build-cov --output-on-failure
+          gcovr --root . --object-directory build-cov --filter "$DRIVER_DIR/src/" \
+            --sonarqube coverage-cpp.xml --print-summary
+
+      - name: Python tests with coverage
+        run: |
+          printf '[run]\nrelative_files = true\n' > "$RUNNER_TEMP/coveragerc"
+          python -m pytest -q --rootdir=. -p no:cacheprovider --cov=. \
+            --cov-config="$RUNNER_TEMP/coveragerc" --cov-report=xml --cov-report=term \
+            door-client/software/python/tests door-client/testing/PyCRC/tests
+
+      - name: Node tests with coverage
+        run: |
+          node --test --experimental-test-coverage \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=lcov --test-reporter-destination=lcov.info \
+            'server/software/test/*.test.js'
+
+      - name: Upload coverage reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: |
+            coverage-cpp.xml
+            coverage.xml
+            lcov.info
+          if-no-files-found: error
+
+  sonar:
+    name: sonarcloud
+    needs: coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history for blame and new-code detection
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage
+      - name: Check for the SonarCloud token
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::SONAR_TOKEN secret is not set; SonarCloud can't receive this analysis."
+            exit 1
+          fi
+      # C/C++ is analysed with AutoConfig (no build wrapper or compilation database).
+      - name: SonarCloud scan
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

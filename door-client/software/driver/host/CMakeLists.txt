@@ -3,6 +3,7 @@
 #   cmake -S host -B build-host -DCMAKE_CXX_COMPILER=clang++ -DDOOR_SANITIZE=ON
 #   cmake --build build-host && ctest --test-dir build-host --output-on-failure
 #   cmake -S host -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ -DDOOR_FUZZ=ON
+#   cmake -S host -B build-cov -DCMAKE_CXX_COMPILER=g++ -DDOOR_COVERAGE=ON   (gcov data for gcovr)
 cmake_minimum_required(VERSION 3.16)
 project(door_client_host CXX)
 
@@ -12,6 +13,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(DOOR_SANITIZE "Build with AddressSanitizer and UBSan" OFF)
 option(DOOR_FUZZ "Build libFuzzer targets (clang only)" OFF)
+option(DOOR_COVERAGE "Build with gcov line coverage instrumentation (gcc)" OFF)
 
 set(SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 set(FUZZ_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../fuzz)
@@ -20,6 +22,10 @@ add_compile_options(-Wall -Wextra -Werror -g)
 if(DOOR_SANITIZE OR DOOR_FUZZ)
   add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
   add_link_options(-fsanitize=address,undefined -fno-sanitize-recover=all)
+endif()
+if(DOOR_COVERAGE)
+  add_compile_options(--coverage -O0)
+  add_link_options(--coverage)
 endif()
 if(DOOR_FUZZ)
   # Coverage instrumentation for the library code the targets exercise.
