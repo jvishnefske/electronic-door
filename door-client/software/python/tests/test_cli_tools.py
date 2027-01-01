@@ -42,8 +42,10 @@ def test_put_message_colours_by_severity(cli_helper, capsys):
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == "plain" + " " * 40 + "|" + cli_helper.colors.ENDC
     assert lines[1].startswith(cli_helper.colors.OK + "done")
-    assert lines[2].startswith(cli_helper.colors.WARNING + "careful") and lines[2].endswith("|x" + cli_helper.colors.ENDC)
-    assert lines[3].startswith(cli_helper.colors.ERROR + "broken") and "!" in lines[3]
+    assert lines[2].startswith(cli_helper.colors.WARNING + "careful")
+    assert lines[2].endswith("|x" + cli_helper.colors.ENDC)
+    assert lines[3].startswith(cli_helper.colors.ERROR + "broken")
+    assert "!" in lines[3]
 
 
 def test_get_input_normalises_and_checks_options(cli_helper, terminal, capsys):
@@ -242,7 +244,8 @@ def test_enroll_duplicate_key(tools, enroll, capsys):
     tools.backend.enroll_error = IntegrityError()
     enroll.enroll(7, "04aabbcc")
     out = capsys.readouterr().out
-    assert "Key is already assigned!" in out and "User not enrolled" in out
+    assert "Key is already assigned!" in out
+    assert "User not enrolled" in out
 
 
 def test_enroll_unknown_user(tools, enroll):
@@ -321,7 +324,8 @@ def test_unenroll_named_key_or_each_key(tools, capsys):
     assert tools.backend.calls[-1] == ("unenroll", 7, "k2")
     assert len(tools.backend.calls) == 2
     out = capsys.readouterr().out
-    assert "Found 2 NFC cards." in out and "Key un-enrolled" in out
+    assert "Found 2 NFC cards." in out
+    assert "Key un-enrolled" in out
 
 
 def test_unenroll_user_without_keys(tools, capsys):
@@ -370,10 +374,12 @@ def test_show_user_tables(tools, capsys):
     show_user = tools.load("show_user")
     assert show_user.showUser(getAll=True) == 0
     out = capsys.readouterr().out
-    assert "alice@example.org" in out and "dan@example.org" in out
+    assert "alice@example.org" in out
+    assert "dan@example.org" in out
     assert show_user.showUser(filters={"status": "active", "tags": ["admin"]}) == 0
     out = capsys.readouterr().out
-    assert "alice@example.org" in out and "dan@example.org" not in out
+    assert "alice@example.org" in out
+    assert "dan@example.org" not in out
     assert show_user.showUser(filters={"userID": 8}) == 0
     assert "dan@example.org" in capsys.readouterr().out
     assert show_user.showUser(filters={"shoeSize": "9"}) == 1

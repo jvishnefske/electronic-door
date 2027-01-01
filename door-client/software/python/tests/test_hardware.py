@@ -164,8 +164,10 @@ def reader(tools, chip):
 
 def test_init_sets_up_the_chip(tools, chip, reader):
     assert chip.opened == ("/dev/spidev0.0", 1000000)
-    assert tools.gpio.mode == "BOARD" and tools.gpio.outputs[22] == 1
-    assert chip.regs[0x2A] == 0x8D and chip.regs[0x2B] == 0x3E  # timer
+    assert tools.gpio.mode == "BOARD"
+    assert tools.gpio.outputs[22] == 1
+    assert chip.regs[0x2A] == 0x8D  # timer
+    assert chip.regs[0x2B] == 0x3E
     assert chip.regs[TX_CONTROL_REG] & 0x03 == 0x03  # antenna on
     reader.AntennaOff()
     assert chip.regs[TX_CONTROL_REG] & 0x03 == 0
@@ -173,9 +175,11 @@ def test_init_sets_up_the_chip(tools, chip, reader):
 
 def test_request_anticollision_and_select(chip, reader, capsys):
     status, bits = reader.MFRC522_Request(reader.PICC_REQIDL)
-    assert status == reader.MI_OK and bits == 16
+    assert status == reader.MI_OK
+    assert bits == 16
     status, uid = reader.MFRC522_Anticoll()
-    assert status == reader.MI_OK and uid[:4] == UID
+    assert status == reader.MI_OK
+    assert uid[:4] == UID
     assert reader.MFRC522_SelectTag(uid) == 0x08
     assert "Size: 8" in capsys.readouterr().out
     assert chip.frames[-1][:2] == [0x93, 0x70]
@@ -213,7 +217,8 @@ def test_authenticate_read_and_write(chip, reader, capsys):
     assert chip.card.blocks[8] == data
     reader.MFRC522_Read(8)
     out = capsys.readouterr().out
-    assert "4 backdata &0x0F == 0x0A 10" in out and "Data written" in out
+    assert "4 backdata &0x0F == 0x0A 10" in out
+    assert "Data written" in out
     assert "Sector 8 " + str(data) in out
     reader.MFRC522_StopCrypto1()
     assert chip.regs[STATUS2_REG] & 0x08 == 0
@@ -223,7 +228,8 @@ def test_authentication_and_write_failures(chip, reader, capsys):
     chip.auth_key = [0] * 6
     assert reader.MFRC522_Auth(reader.PICC_AUTHENT1A, 8, KEY, UID) == reader.MI_ERR
     out = capsys.readouterr().out
-    assert "AUTH ERROR!!" in out and "AUTH ERROR(status2reg & 0x08) != 0" in out
+    assert "AUTH ERROR!!" in out
+    assert "AUTH ERROR(status2reg & 0x08) != 0" in out
     chip.card.nak_writes = True
     reader.MFRC522_Write(8, [0] * 16)
     assert "Data written" not in capsys.readouterr().out
@@ -269,7 +275,8 @@ def test_rpi_sets_up_pins_and_finds_the_pn532(tools, chip):
     assert control.PN532
     assert tools.wiringpi.setup_calls == 1
     assert tools.wiringpi.modes[12] == 2  # PWM buzzer
-    assert tools.wiringpi.modes[19] == 0 and tools.wiringpi.modes[7] == 1
+    assert tools.wiringpi.modes[19] == 0
+    assert tools.wiringpi.modes[7] == 1
     assert tools.gpio.pins == {9: tools.gpio.IN, 10: tools.gpio.IN}
     assert tools.wiringpi.pwm["clock"] == 750
 
@@ -294,11 +301,15 @@ def test_rpi_outputs(tools, chip, no_sleep):
     control = load_rpi(tools).interfaceControl
     levels = tools.wiringpi.levels
     control.setPowerStatus(True)
-    assert levels[13] is False and levels[15] is True and levels[7] is False  # LEDs are active low
+    assert levels[13] is False  # LEDs are active low
+    assert levels[15] is True
+    assert levels[7] is False
     control.setPowerStatus(False)
     assert levels[13] is True
     control.unlockDoor(timeout=3)
-    assert no_sleep == [3] and levels[7] is False and tools.wiringpi.pwm[12] == 0
+    assert no_sleep == [3]
+    assert levels[7] is False
+    assert tools.wiringpi.pwm[12] == 0
     control.showBadCardRead(blinkCount=2, blinkPeriod=0.1)
     assert no_sleep[1:] == [0.1] * 4
     levels[19], levels[21] = True, False

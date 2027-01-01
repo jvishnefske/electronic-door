@@ -112,7 +112,9 @@ def test_crc_checks_and_display(bench, capsys):
     assert not control.check_CRC([1, 2])
     control.display_packet(good)
     out = capsys.readouterr().out
-    assert "transaction ID: 0x10" in out and "function: 10" in out and "ERROR" not in out
+    assert "transaction ID: 0x10" in out
+    assert "function: 10" in out
+    assert "ERROR" not in out
     control.display_packet(body + [0, 0])
     assert "ERROR: CRC incorrect" in capsys.readouterr().out
     control.display_packet([1, 2, 3])
@@ -150,7 +152,8 @@ def test_bench_cli_helper(bench, monkeypatch, capsys):
     assert cli_helper.getInput("Go?", options=["y", "n"]) == "y"
     cli_helper.putMessage("hello", level=cli_helper.severity.OK)
     out = capsys.readouterr().out
-    assert "Invalid option!" in out and cli_helper.colors.OK + "hello" in out
+    assert "Invalid option!" in out
+    assert cli_helper.colors.OK + "hello" in out
 
 
 # ---- debug_cli ----
@@ -221,7 +224,8 @@ def test_debug_cli_display_until_ctrl_c(debug, capsys):
     debug.control.ser.incoming = [0x7E, 1, 2, 3, 4, 0x7E]
     cli.onecmd("display")  # one update, then the read loop is interrupted
     out = capsys.readouterr().out
-    assert "get update" in out and "[1, 2, 3, 4]" in out
+    assert "get update" in out
+    assert "[1, 2, 3, 4]" in out
 
 
 def test_debug_cli_completion(debug):
