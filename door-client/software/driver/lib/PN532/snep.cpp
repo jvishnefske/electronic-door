@@ -105,7 +105,7 @@ int16_t SNEP::read(uint8_t *buf, uint8_t len, uint16_t timeout)
 		DMSG("\n");
 		return -4;
 	}
-	for (uint8_t i = 0; i < length; i++) {
+	for (uint32_t i = 0; i < length; i++) {
 		buf[i] = buf[i + 6];
 	}
 

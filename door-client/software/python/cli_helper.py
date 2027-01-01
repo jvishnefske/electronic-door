@@ -50,7 +50,7 @@ def putMessage(message, extra='', level=severity.MESSAGE):
 	color = getColor(level)
 	print(formatString.format(color,message,ending,extra,colors.ENDC))
 #@TODO: document
-def getInput(prompt, default=None, options=None, password=False):
+def getInput(prompt, default=None, options=None):
 	'''
 	'''
 	readline.write_history_file(historyFile)
@@ -66,18 +66,34 @@ def getInput(prompt, default=None, options=None, password=False):
 			width-= len(suggestion)
 		formatString = '''{:<''' + str(width) + '''s}{:s}: '''
 		fullPrompt = formatString.format(prompt, suggestion)
-		user_input = (input(fullPrompt).lower().strip() if not password
-			     else getpass(fullPrompt))
+		user_input = input(fullPrompt).lower().strip()
 		readline.clear_history()
 		while (options) and (user_input not in options):
 			putMessage("Invalid option!",level = severity.ERROR)
-			user_input = (input(fullPrompt).lower().strip() if not password
-				     else getpass(fullPrompt))
+			user_input = input(fullPrompt).lower().strip()
 			
 			readline.clear_history()
 		readline.read_history_file(historyFile)
 		user_input = user_input if user_input else None
 		return user_input
+	except KeyboardInterrupt:
+		readline.read_history_file(historyFile)
+		raise
+def get_password(prompt):
+	'''
+	Prompts for a secret without echoing it. Kept apart from getInput so that
+	what the user types here is never returned by the plain prompt helper.
+	Returns None when the user enters nothing.
+	'''
+	width = 45
+	full_prompt = "{:<" + str(width) + "s}: "
+	try:
+		readline.write_history_file(historyFile)
+		readline.clear_history()
+		secret = getpass(full_prompt.format(prompt))
+		readline.clear_history()
+		readline.read_history_file(historyFile)
+		return secret if secret else None
 	except KeyboardInterrupt:
 		readline.read_history_file(historyFile)
 		raise

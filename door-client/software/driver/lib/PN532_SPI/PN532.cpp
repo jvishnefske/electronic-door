@@ -40,7 +40,7 @@ void PN532::begin()
 void PN532::PrintHex(const uint8_t *data, const uint32_t numBytes)
 {
 #ifdef ARDUINO
-    for (uint8_t i = 0; i < numBytes; i++) {
+    for (uint32_t i = 0; i < numBytes; i++) {
         if (data[i] < 0x10) {
             Serial.print(" 0");
         } else {
@@ -50,7 +50,7 @@ void PN532::PrintHex(const uint8_t *data, const uint32_t numBytes)
     }
     Serial.println("");
 #else
-    for (uint8_t i = 0; i < numBytes; i++) {
+    for (uint32_t i = 0; i < numBytes; i++) {
         printf(" %2X", data[i]);
     }
     printf("\n");
@@ -71,7 +71,7 @@ void PN532::PrintHex(const uint8_t *data, const uint32_t numBytes)
 void PN532::PrintHexChar(const uint8_t *data, const uint32_t numBytes)
 {
 #ifdef ARDUINO
-    for (uint8_t i = 0; i < numBytes; i++) {
+    for (uint32_t i = 0; i < numBytes; i++) {
         if (data[i] < 0x10) {
             Serial.print(" 0");
         } else {
@@ -80,7 +80,7 @@ void PN532::PrintHexChar(const uint8_t *data, const uint32_t numBytes)
         Serial.print(data[i], HEX);
     }
     Serial.print("    ");
-    for (uint8_t i = 0; i < numBytes; i++) {
+    for (uint32_t i = 0; i < numBytes; i++) {
         const uint8_t c = data[i];
         if (c <= 0x1f || c > 0x7f) {
             Serial.print('.');
@@ -90,11 +90,11 @@ void PN532::PrintHexChar(const uint8_t *data, const uint32_t numBytes)
     }
     Serial.println("");
 #else
-    for (uint8_t i = 0; i < numBytes; i++) {
+    for (uint32_t i = 0; i < numBytes; i++) {
         printf(" %2X", data[i]);
     }
     printf("    ");
-    for (uint8_t i = 0; i < numBytes; i++) {
+    for (uint32_t i = 0; i < numBytes; i++) {
         char c = data[i];
         if (c <= 0x1f || c > 0x7f) {
             printf(".");
@@ -823,7 +823,7 @@ int16_t PN532::tgGetData(uint8_t *buf, uint8_t len)
         return -5;
     }
 
-    for (uint8_t i = 0; i < length; i++) {
+    for (uint16_t i = 0; i < length; i++) {
         buf[i] = buf[i + 1];
     }
 

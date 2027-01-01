@@ -46,7 +46,9 @@ function checkIfLoggedIn(request, response, suppressErrorResponse){
 server.get('/api/users', function (request, response, next) {
 	var session = checkIfLoggedIn(request, response);
 	if(session){
-		var termSeparator = /[\w-]+:("[^"]+"|[\w-]+)|"[^"]+"|[\w-]+/g;
+		// One pass over each run of word characters: "key:value", "key:\"quoted value\"",
+		// a bare word, or a quoted phrase. The optional suffix never makes the run backtrack.
+		var termSeparator = /[\w-]+(?::(?:"[^"]+"|[\w-]+))?|"[^"]+"/g;
 		var terms = request.params.q.match(termSeparator);
 		console.log(terms);
 		backend.getUsers(terms, request.params.isAdmin, request.params.keyActive, request.params.joinDate, function(users){
@@ -171,7 +173,9 @@ server.post('/api/groups', function(request, response, next){
 				response.send(result);
 			},
 			function(error){
-				response.send(error);
+				// Details (driver messages, stack traces) stay in the server log.
+				backend.error(error);
+				response.send({'error': 'Failed to add group'});
 			}
 		);
 	}
@@ -190,12 +194,12 @@ server.del('/api/groups/:groupID', function(request, response, next){
 				},
 				function(error){
 					backend.error(error);
-					response.send(error);
+					response.send({'error': 'Failed to delete group'});
 				}
 			);
 		}catch(exc){
 			backend.error(exc);
-			response.send({'error': 'Failed to perform client plugin action', 'detail': exc});
+			response.send({'error': 'Failed to delete group'});
 		}
 	}
 	
@@ -316,7 +320,7 @@ server.post('/api/plugins/:plugin/actions/:action', function (request, response,
 			action.execute(request.body, callback);
 		}catch(exc){
 			backend.error(exc);
-			response.send({'error': 'Failed to perform plugin action', 'detail': exc});
+			response.send({'error': 'Failed to perform plugin action'});
 		}
 	}
 });
@@ -397,9 +401,8 @@ server.post('/api/clients/:clientID/plugins/:pluginName/actions/:action', functi
 			}
 			action.execute(request.body, client, function(){ response.send(); });			
 		}catch(exc){
-			var errorDetails = {'error': 'Failed to perform client plugin action', 'detail': exc.toString()};
-			backend.error(errorDetails);
-			response.send(errorDetails);
+			backend.error({'error': 'Failed to perform client plugin action', 'detail': exc.toString()});
+			response.send({'error': 'Failed to perform client plugin action'});
 		}
 	}
 	

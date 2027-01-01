@@ -14,7 +14,7 @@ Authors:
 import argparse
 from backend import backend
 from get_user import getUser
-from cli_helper import putMessage, getInput, validateEmail, severity
+from cli_helper import putMessage, getInput, get_password, validateEmail, severity
 
 validTags = backend.getValidTags()
 validStatuses = backend.getValidStatuses()
@@ -74,14 +74,14 @@ def prompt_tags(user):
 
 def prompt_password():
 	putMessage("Enter '-' to delete stored password.")
-	password = getInput("Password", password=True)
+	password = get_password("Password")
 	if not password:
 		return password
-	confirm_password = getInput("Confirm password", password=True)
+	confirm_password = get_password("Confirm password")
 	while password != confirm_password:
 		putMessage("Passwords do not match", level=severity.ERROR)
-		password = getInput("Password", password=True)
-		confirm_password = getInput("Confirm password", password=True)
+		password = get_password("Password")
+		confirm_password = get_password("Confirm password")
 	return password
 
 def find_user_to_edit(user_id, email):

@@ -1170,7 +1170,8 @@ module.exports = {
 	log: function(message, userID, code, logType, skipBroadcast){
 		if(!logType) logType = 'message';
 		
-		console.log(logType, message, userID ? userID : '', ',', code ? code : '');
+		// logType can come from a client; keep it out of the format-string position.
+		console.log('%s', logType, message, userID ? userID : '', ',', code ? code : '');
 		
 		var sql =
 			'INSERT INTO logs (timestamp, "message", "logType", "userID", "code") ' +
