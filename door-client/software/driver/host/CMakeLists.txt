@@ -83,6 +83,23 @@ add_executable(ndef_tests test_ndef.cpp fake_arduino/pn532_sim.cpp)
 target_link_libraries(ndef_tests PRIVATE door_firmware)
 add_test(NAME ndef_tests COMMAND ndef_tests)
 
+# The same NDEF test against the full vendored PN532 library in lib/PN532, whose PN532.cpp is a
+# second copy of the one in lib/PN532_SPI.
+add_library(pn532_full STATIC
+  ${LIB_DIR}/PN532/PN532.cpp
+  ${LIB_DIR}/PN532_SPI/PN532_SPI.cpp
+  fake_arduino/fake_arduino.cpp)
+set_source_files_properties(${LIB_DIR}/PN532/PN532.cpp PROPERTIES COMPILE_OPTIONS "-Wno-error")
+target_compile_definitions(pn532_full PUBLIC ARDUINO=10813)
+target_include_directories(pn532_full PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/fake_arduino/include
+  ${CMAKE_CURRENT_SOURCE_DIR}/fake_arduino
+  ${LIB_DIR}/PN532
+  ${LIB_DIR}/PN532_SPI)
+add_executable(ndef_tests_full test_ndef.cpp fake_arduino/pn532_sim.cpp)
+target_link_libraries(ndef_tests_full PRIVATE pn532_full)
+add_test(NAME ndef_tests_full COMMAND ndef_tests_full)
+
 if(DOOR_FUZZ)
   foreach(target fuzz_frame_decoder fuzz_packet_roundtrip fuzz_messages)
     add_executable(${target} ${FUZZ_DIR}/${target}.cpp)
