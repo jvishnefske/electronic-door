@@ -43,6 +43,42 @@ add_executable(protocol_tests test_protocol.cpp)
 target_link_libraries(protocol_tests PRIVATE door_protocol)
 add_test(NAME protocol_tests COMMAND protocol_tests)
 
+# The rest of the firmware (src/main.cpp and the modules it drives, and the PN532 library it
+# reads cards with) built against host stand-ins for the Arduino core and libraries
+# (fake_arduino/include), with a simulated PN532 on SPI (fake_arduino/pn532_sim). The stand-ins
+# exist only in this test build; the firmware itself is compiled unchanged.
+set(LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../lib)
+add_library(door_firmware STATIC
+  ${SRC_DIR}/main.cpp
+  ${SRC_DIR}/audio.cpp
+  ${SRC_DIR}/config.cpp
+  ${SRC_DIR}/lcd.cpp
+  ${SRC_DIR}/reader.cpp
+  ${SRC_DIR}/ring.cpp
+  ${SRC_DIR}/rs485.cpp
+  ${SRC_DIR}/strike.cpp
+  ${SRC_DIR}/superserial.cpp
+  ${SRC_DIR}/packetqueue.cpp
+  ${SRC_DIR}/framing.cpp
+  ${SRC_DIR}/messages.cpp
+  ${LIB_DIR}/PN532_SPI/PN532.cpp
+  ${LIB_DIR}/PN532_SPI/PN532_SPI.cpp
+  fake_arduino/fake_arduino.cpp)
+# The vendored PN532 library is built as shipped: clang's warnings about it (a debug-only variable,
+# a tautological compare in an NDEF helper the firmware never calls) are shown but do not fail the build.
+set_source_files_properties(${LIB_DIR}/PN532_SPI/PN532.cpp ${LIB_DIR}/PN532_SPI/PN532_SPI.cpp
+  PROPERTIES COMPILE_OPTIONS "-Wno-error")
+target_compile_definitions(door_firmware PUBLIC ARDUINO=10813)
+target_include_directories(door_firmware PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/fake_arduino/include
+  ${CMAKE_CURRENT_SOURCE_DIR}/fake_arduino
+  ${SRC_DIR}
+  ${LIB_DIR}/PN532_SPI)
+
+add_executable(firmware_tests test_firmware.cpp fake_arduino/pn532_sim.cpp)
+target_link_libraries(firmware_tests PRIVATE door_firmware)
+add_test(NAME firmware_tests COMMAND firmware_tests)
+
 if(DOOR_FUZZ)
   foreach(target fuzz_frame_decoder fuzz_packet_roundtrip fuzz_messages)
     add_executable(${target} ${FUZZ_DIR}/${target}.cpp)

@@ -38,15 +38,17 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q ninja-build
-          python -m pip install --only-binary ':all:' "gcovr==8.4" "pytest==9.2.0" "pytest-cov==7.1.0" "passlib==1.7.4"
+          python -m pip install --only-binary ':all:' "gcovr==8.4" "pytest==9.2.0" "pytest-cov==7.1.0" "passlib==1.7.4" \
+            "PyYAML==6.0.5" "prettytable==3.19.0"
 
-      # Door client protocol code: the host unit tests of firmware.yml, built with gcov.
+      # Door client firmware: the host tests of firmware.yml (protocol code, and the whole firmware
+      # with its PN532 library against the Arduino stand-ins in host/fake_arduino), built with gcov.
       - name: C++ host tests with coverage
         run: |
           CXX=g++ cmake -S "$DRIVER_DIR/host" -B build-cov -G Ninja -DDOOR_COVERAGE=ON
           cmake --build build-cov
           ctest --test-dir build-cov --output-on-failure
-          gcovr --root . --object-directory build-cov --filter "$DRIVER_DIR/src/" \
+          gcovr --root . --object-directory build-cov --filter "$DRIVER_DIR/src/" --filter "$DRIVER_DIR/lib/" \
             --sonarqube coverage-cpp.xml --print-summary
 
       - name: Python tests with coverage
@@ -54,7 +56,7 @@ jobs:
           printf '[run]\nrelative_files = true\n' > "$RUNNER_TEMP/coveragerc"
           python -m pytest -q --rootdir=. -p no:cacheprovider --cov=. \
             --cov-config="$RUNNER_TEMP/coveragerc" --cov-report=xml --cov-report=term \
-            door-client/software/python/tests door-client/testing/PyCRC/tests
+            door-client/software/python/tests door-client/testing/PyCRC/tests door-client/testing/tests
 
       - name: Node tests with coverage
         run: |
