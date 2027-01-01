@@ -79,6 +79,10 @@ add_executable(firmware_tests test_firmware.cpp fake_arduino/pn532_sim.cpp)
 target_link_libraries(firmware_tests PRIVATE door_firmware)
 add_test(NAME firmware_tests COMMAND firmware_tests)
 
+add_executable(ndef_tests test_ndef.cpp fake_arduino/pn532_sim.cpp)
+target_link_libraries(ndef_tests PRIVATE door_firmware)
+add_test(NAME ndef_tests COMMAND ndef_tests)
+
 if(DOOR_FUZZ)
   foreach(target fuzz_frame_decoder fuzz_packet_roundtrip fuzz_messages)
     add_executable(${target} ${FUZZ_DIR}/${target}.cpp)
