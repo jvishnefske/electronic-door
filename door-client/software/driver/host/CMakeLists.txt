@@ -107,4 +107,12 @@ if(DOOR_FUZZ)
     target_compile_options(${target} PRIVATE -fsanitize=fuzzer)
     target_link_options(${target} PRIVATE -fsanitize=fuzzer)
   endforeach()
+else()
+  # Without libFuzzer, each target is linked with fuzz/replay_main.cpp and replays its seeds as a
+  # test, so the seeds and the targets' oracles are checked (and measured) on every host build.
+  foreach(target fuzz_frame_decoder fuzz_packet_roundtrip fuzz_messages)
+    add_executable(${target}_replay ${FUZZ_DIR}/${target}.cpp ${FUZZ_DIR}/replay_main.cpp)
+    target_link_libraries(${target}_replay PRIVATE door_protocol)
+    add_test(NAME ${target}_seeds COMMAND ${target}_replay ${FUZZ_DIR}/seeds/${target})
+  endforeach()
 endif()
