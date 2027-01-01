@@ -3,6 +3,8 @@
 
 #include "fake_arduino.h"
 
+#include <algorithm>
+
 namespace fake_arduino {
 
 namespace {
@@ -130,6 +132,14 @@ void pn532_sim::run_command(const std::vector<uint8_t>& data) {
             reply.insert(reply.end(), {0x01, 0x01, 0x00, 0x04, 0x08, static_cast<uint8_t>(card_uid.size())});
             reply.insert(reply.end(), card_uid.begin(), card_uid.end());
         }
+        break;
+    case 0x40:  // InDataExchange: Tg, then the card command; only MIFARE Classic WRITE (0xA0) here
+        if (data.size() != 20 || data[1] != 0x01 || data[2] != 0xA0) {
+            response_.clear();
+            return;
+        }
+        std::copy(data.begin() + 4, data.end(), classic_blocks[data[3]].begin());
+        reply.push_back(0x00);  // Status: no error
         break;
     default:
         response_.clear();

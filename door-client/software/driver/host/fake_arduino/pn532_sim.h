@@ -1,11 +1,14 @@
 // A model of the NXP PN532 on the fake SPI bus (user manual UM0701-02, sections 6.2 and 7), for
 // the door client's reader tests. It answers GetFirmwareVersion, SAMConfiguration, RFConfiguration
-// and InListPassiveTarget (106 kbps type A), written from the manual, not from the PN532 library.
+// InListPassiveTarget (106 kbps type A) and InDataExchange with a MIFARE Classic WRITE, written from
+// the manual, not from the PN532 library.
 #ifndef FAKE_PN532_SIM_H
 #define FAKE_PN532_SIM_H
 
 #include <stdint.h>
 
+#include <array>
+#include <map>
 #include <vector>
 
 namespace fake_arduino {
@@ -23,6 +26,7 @@ public:
     bool corrupt_response = false;     // the next response frame has a bad checksum
     std::vector<uint8_t> card_uid;     // empty: no card in the field
     std::vector<uint8_t> commands;     // every command code received, in order
+    std::map<uint8_t, std::array<uint8_t, 16>> classic_blocks;  // MIFARE Classic blocks written
 
 private:
     uint8_t on_transfer(uint8_t out);
