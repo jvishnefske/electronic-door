@@ -64,8 +64,8 @@ add_library(door_firmware STATIC
   ${LIB_DIR}/PN532_SPI/PN532.cpp
   ${LIB_DIR}/PN532_SPI/PN532_SPI.cpp
   fake_arduino/fake_arduino.cpp)
-# The vendored PN532 library is built as shipped: clang's warnings about it (a debug-only variable,
-# a tautological compare in an NDEF helper the firmware never calls) are shown but do not fail the build.
+# The vendored PN532 library is built as shipped: clang's warning about it (a variable read only by
+# debug output, which is compiled out) is shown but does not fail the build.
 set_source_files_properties(${LIB_DIR}/PN532_SPI/PN532.cpp ${LIB_DIR}/PN532_SPI/PN532_SPI.cpp
   PROPERTIES COMPILE_OPTIONS "-Wno-error")
 target_compile_definitions(door_firmware PUBLIC ARDUINO=10813)
@@ -78,6 +78,10 @@ target_include_directories(door_firmware PUBLIC
 add_executable(firmware_tests test_firmware.cpp fake_arduino/pn532_sim.cpp)
 target_link_libraries(firmware_tests PRIVATE door_firmware)
 add_test(NAME firmware_tests COMMAND firmware_tests)
+
+add_executable(ndef_tests test_ndef.cpp fake_arduino/pn532_sim.cpp)
+target_link_libraries(ndef_tests PRIVATE door_firmware)
+add_test(NAME ndef_tests COMMAND ndef_tests)
 
 if(DOOR_FUZZ)
   foreach(target fuzz_frame_decoder fuzz_packet_roundtrip fuzz_messages)

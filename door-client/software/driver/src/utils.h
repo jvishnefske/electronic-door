@@ -12,24 +12,33 @@
 #define LOG_DEBUG(t)    ((void)0)
 #define LOG_DUMP(t)     ((void)0)
 
+// Logging writes to the debug port the caller has set; a class whose port
+// has not been set yet (for instance during construction) logs nothing.
+template <typename Port, typename Text>
+inline void LogTo(Port* port, const Text& text)  {
+  if (port != nullptr)  {
+    port->print(text);
+  }
+}
+
 #if LOG_LVL > 0
   #undef LOG_ERROR
-  #define LOG_ERROR(t)    debugPort->print(t)
+  #define LOG_ERROR(t)    LogTo(debugPort, t)
 #if LOG_LVL > 1
   #undef LOG_WARNING
-  #define LOG_WARNING(t)  debugPort->print(t)
+  #define LOG_WARNING(t)  LogTo(debugPort, t)
 #endif
 #if LOG_LVL > 2
   #undef LOG_INFO
-  #define LOG_INFO(t)     debugPort->print(t)
+  #define LOG_INFO(t)     LogTo(debugPort, t)
 #endif
 #if LOG_LVL > 3
   #undef LOG_DEBUG
-  #define LOG_DEBUG(t)    debugPort->print(t)
+  #define LOG_DEBUG(t)    LogTo(debugPort, t)
 #endif
 #if LOG_LVL > 4
   #undef LOG_DUMP
-  #define LOG_DUMP(t)     debugPort->print(t)
+  #define LOG_DUMP(t)     LogTo(debugPort, t)
 #endif
 #endif
 
