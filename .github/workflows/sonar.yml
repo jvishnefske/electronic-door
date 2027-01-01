@@ -41,6 +41,11 @@ jobs:
           python -m pip install --only-binary ':all:' "gcovr==8.4" "pytest==9.2.0" "pytest-cov==7.1.0" "passlib==1.7.4" \
             "PyYAML==6.0.5" "prettytable==3.19.0"
 
+      # Every tracked file indexed by SonarCloud exactly once, and C/C++ as main code: the CFamily
+      # analyzer disregards sonar.tests, so C/C++ listed there would get no analysis at all.
+      - name: SonarCloud scope
+        run: python3 tools/check_sonar_scope.py
+
       # Door client firmware: the host tests of firmware.yml (protocol code, and the whole firmware
       # with its PN532 library against the Arduino stand-ins in host/fake_arduino), built with gcov.
       - name: C++ host tests with coverage
@@ -56,7 +61,8 @@ jobs:
           printf '[run]\nrelative_files = true\n' > "$RUNNER_TEMP/coveragerc"
           python -m pytest -q --rootdir=. -p no:cacheprovider --cov=. \
             --cov-config="$RUNNER_TEMP/coveragerc" --cov-report=xml --cov-report=term \
-            door-client/software/python/tests door-client/testing/PyCRC/tests door-client/testing/tests
+            door-client/software/python/tests door-client/testing/PyCRC/tests door-client/testing/tests \
+            tools/tests
 
       - name: Node tests with coverage
         run: |
