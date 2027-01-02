@@ -72,6 +72,7 @@ void TestSpiEepromWatchdog() {
   Check(SPI.transfer(0x42) == 0);  // nothing on the bus
   board().spi_device = [](uint8_t out) { return static_cast<uint8_t>(out + 1); };
   Check(SPI.transfer(0x42) == 0x43);
+  Check(SPI.transfers == 2);
   SPI.begin();
   Check(SPI.started);
   SPI.end();

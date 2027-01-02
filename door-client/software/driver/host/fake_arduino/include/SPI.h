@@ -15,12 +15,13 @@ public:
     void setDataMode(uint8_t mode);
     void setBitOrder(uint8_t order);
     void setClockDivider(uint8_t divider);
-    uint8_t transfer(uint8_t data) const;
+    uint8_t transfer(uint8_t data);
 
     bool started = false;
     uint8_t data_mode = 0xFF;
     uint8_t bit_order = 0xFF;
     uint8_t clock_divider = 0;
+    int transfers = 0;  // bytes exchanged since the board was reset
 };
 
 // The library's global SPI object, as the one the fake builds on first use (see Serial in Arduino.h).
