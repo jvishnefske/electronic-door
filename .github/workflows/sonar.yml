@@ -50,13 +50,15 @@ jobs:
       # with its PN532 library against the Arduino stand-ins in host/fake_arduino), and the fuzz
       # targets replaying their seeds, built with gcov. The tests and fuzz targets are analysed as
       # sources (the CFamily analyzer disregards sonar.tests), so their own coverage is reported too.
+      # --exclude-throw-branches drops the exception edges gcc adds to every call that may throw: they
+      # are no condition in the source, so only source branches count as branches to cover.
       - name: C++ host tests with coverage
         run: |
           CXX=g++ cmake -S "$DRIVER_DIR/host" -B build-cov -G Ninja -DDOOR_COVERAGE=ON
           cmake --build build-cov
           ctest --test-dir build-cov --output-on-failure
           gcovr --root . --object-directory build-cov --filter "$DRIVER_DIR/src/" --filter "$DRIVER_DIR/lib/" \
-            --filter "$DRIVER_DIR/host/" --filter "$DRIVER_DIR/fuzz/" \
+            --filter "$DRIVER_DIR/host/" --filter "$DRIVER_DIR/fuzz/" --exclude-throw-branches \
             --sonarqube coverage-cpp.xml --print-summary
 
       - name: Python tests with coverage
