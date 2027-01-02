@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <span>
 #include <string>
 
 using byte = uint8_t;
@@ -42,7 +43,7 @@ class Print {
 public:
     virtual ~Print() = default;
     virtual size_t write(uint8_t b) = 0;
-    size_t write(const uint8_t* data, size_t n);
+    size_t write(std::span<const uint8_t> data);
     size_t print(const char* text);
     size_t print(char c);
     size_t print(const std::string& text);
@@ -61,14 +62,20 @@ public:
 // The hardware UART, wired to the RS-485 transceiver: fake_arduino::bus() holds what it sends and receives.
 class HardwareSerial : public Print {
 public:
-    void begin(unsigned long baud);
-    int available();
-    int read();
-    size_t readBytes(uint8_t* buffer, size_t length);
+    void begin(unsigned long baud) const;
+    int available() const;
+    int read() const;
+    size_t readBytes(uint8_t* buffer, size_t length) const;
     size_t write(uint8_t b) override;
     using Print::write;
 };
 
-extern HardwareSerial Serial;
+namespace fake_arduino {
+HardwareSerial& serial_port();
+}  // namespace fake_arduino
+
+// The core's global Serial object. Here it names the one port the fake builds on first use, so it
+// is usable from the firmware's global constructors and destructors.
+#define Serial (fake_arduino::serial_port())
 
 #endif

@@ -3,6 +3,7 @@
 #define FAKE_SPI_H
 
 #include "Arduino.h"
+#include "fake_static.h"
 
 constexpr uint8_t SPI_MODE0 = 0x00;
 constexpr uint8_t SPI_CLOCK_DIV8 = 0x05;
@@ -14,7 +15,7 @@ public:
     void setDataMode(uint8_t mode);
     void setBitOrder(uint8_t order);
     void setClockDivider(uint8_t divider);
-    uint8_t transfer(uint8_t data);
+    uint8_t transfer(uint8_t data) const;
 
     bool started = false;
     uint8_t data_mode = 0xFF;
@@ -22,6 +23,7 @@ public:
     uint8_t clock_divider = 0;
 };
 
-extern SPIClass SPI;
+// The library's global SPI object, as the one the fake builds on first use (see Serial in Arduino.h).
+#define SPI (fake_arduino::the<SPIClass>())
 
 #endif

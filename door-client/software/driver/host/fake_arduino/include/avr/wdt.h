@@ -4,7 +4,12 @@
 
 #include <stdint.h>
 
-extern uint8_t WDTCSR;
+namespace fake_arduino {
+uint8_t& watchdog_control_register();
+}  // namespace fake_arduino
+
+// avr-libc defines each I/O register as a macro for an lvalue at its address; here it is the fake's.
+#define WDTCSR (fake_arduino::watchdog_control_register())
 constexpr uint8_t WDP0 = 0;
 constexpr uint8_t WDP1 = 1;
 constexpr uint8_t WDP2 = 2;

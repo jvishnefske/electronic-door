@@ -6,6 +6,9 @@
 #include <string.h>
 
 #include <array>
+#include <bit>
+
+#include "fake_static.h"
 
 class EEPROMClass {
 public:
@@ -27,8 +30,9 @@ public:
     }
     template <typename T>
     const T& put(int address, const T& value) {
-        for (size_t i = 0; i < sizeof(T); i++) {
-            update(address + static_cast<int>(i), reinterpret_cast<const uint8_t*>(&value)[i]);
+        const auto bytes = std::bit_cast<std::array<uint8_t, sizeof(T)>>(value);
+        for (size_t i = 0; i < bytes.size(); i++) {
+            update(address + static_cast<int>(i), bytes[i]);
         }
         return value;
     }
@@ -37,6 +41,7 @@ public:
     int writes = 0;
 };
 
-extern EEPROMClass EEPROM;
+// The library's global EEPROM object, as the one the fake builds on first use (see Serial in Arduino.h).
+#define EEPROM (fake_arduino::the<EEPROMClass>())
 
 #endif

@@ -1,6 +1,6 @@
 // Replays fuzz inputs through a libFuzzer target without libFuzzer: every file named on the command
 // line, or found directly in a directory named there, is passed to LLVMFuzzerTestOneInput. A file
-// ending in .hex holds the input as hex text (as seeds/<target>/*.hex do); any other file is the
+// ending in .hex holds the input as hex text (as the seeds in seeds/<target> with that extension do); any other file is the
 // raw input. The host tests (host/CMakeLists.txt) run each target over seeds/<target> this way, so
 // the seeds and the targets' oracles are checked on every build, with gcc and gcov too.
 #include <cctype>
@@ -20,14 +20,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size);
 namespace {
 
 int HexDigit(char c) {
-  if (c >= '0' && c <= '9') {
-    return c - '0';
-  }
-  const auto lower = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  if (lower >= 'a' && lower <= 'f') {
-    return lower - 'a' + 10;
-  }
-  return -1;
+  constexpr std::string_view kDigits = "0123456789abcdef";
+  const size_t digit = kDigits.find(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+  return digit == std::string_view::npos ? -1 : static_cast<int>(digit);
 }
 
 // Hex text (whitespace ignored, as Python's bytes.fromhex) as bytes, or nothing if it isn't hex.
@@ -77,24 +72,29 @@ bool ReplayFile(const std::filesystem::path& path) {
   return true;
 }
 
+// Replays path, or every regular file directly in it if it is a directory; returns the number replayed.
+size_t ReplayPath(const std::filesystem::path& path, bool& ok) {
+  if (!std::filesystem::is_directory(path)) {
+    ok = ReplayFile(path) && ok;
+    return 1;
+  }
+  size_t replayed = 0;
+  for (const auto& entry : std::filesystem::directory_iterator(path)) {
+    if (entry.is_regular_file()) {
+      ok = ReplayFile(entry.path()) && ok;
+      ++replayed;
+    }
+  }
+  return replayed;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   size_t replayed = 0;
   bool ok = true;
   for (std::string_view arg : std::vector<std::string_view>(argv + 1, argv + argc)) {
-    const std::filesystem::path path(arg);
-    if (std::filesystem::is_directory(path)) {
-      for (const auto& entry : std::filesystem::directory_iterator(path)) {
-        if (entry.is_regular_file()) {
-          ok = ReplayFile(entry.path()) && ok;
-          ++replayed;
-        }
-      }
-    } else {
-      ok = ReplayFile(path) && ok;
-      ++replayed;
-    }
+    replayed += ReplayPath(std::filesystem::path(arg), ok);
   }
   std::cout << "replayed " << replayed << " input(s)\n";
   return ok && replayed > 0 ? 0 : 1;

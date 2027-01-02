@@ -15,14 +15,21 @@
 
 namespace {
 
-int failures = 0;
-int checks = 0;
+struct Tally {
+  int failures = 0;
+  int checks = 0;
+};
+
+Tally& tally() {
+  static Tally counts;
+  return counts;
+}
 
 void Check(bool ok, const std::source_location& where = std::source_location::current()) {
-  checks++;
+  tally().checks++;
   if (!ok) {
     std::cout << where.file_name() << ':' << where.line() << ": FAILED\n";
-    failures++;
+    tally().failures++;
   }
 }
 
@@ -69,10 +76,10 @@ void TestNdefUri() {
 
 int main() {
   TestNdefUri();
-  if (failures != 0) {
-    std::cout << failures << " of " << checks << " check(s) failed\n";
+  if (tally().failures != 0) {
+    std::cout << tally().failures << " of " << tally().checks << " check(s) failed\n";
     return 1;
   }
-  std::cout << "all " << checks << " NDEF checks passed\n";
+  std::cout << "all " << tally().checks << " NDEF checks passed\n";
   return 0;
 }

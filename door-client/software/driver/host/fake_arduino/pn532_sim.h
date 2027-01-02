@@ -13,13 +13,8 @@
 
 namespace fake_arduino {
 
-class pn532_sim {
-public:
-    explicit pn532_sim(uint8_t chip_select_pin);
-    ~pn532_sim();
-    pn532_sim(const pn532_sim&) = delete;
-    pn532_sim& operator=(const pn532_sim&) = delete;
-
+// What a test sets up and observes on the reader.
+struct pn532_profile {
     bool alive = true;                 // false: never ready, as with no reader on the bus
     int revive_after_writes = 0;       // while dead: come back to life on this many-th command frame
     bool corrupt_ack = false;          // the next ACK frame comes back damaged
@@ -27,6 +22,14 @@ public:
     std::vector<uint8_t> card_uid;     // empty: no card in the field
     std::vector<uint8_t> commands;     // every command code received, in order
     std::map<uint8_t, std::array<uint8_t, 16>> classic_blocks;  // MIFARE Classic blocks written
+};
+
+class pn532_sim : public pn532_profile {
+public:
+    explicit pn532_sim(uint8_t chip_select_pin);
+    ~pn532_sim();
+    pn532_sim(const pn532_sim&) = delete;
+    pn532_sim& operator=(const pn532_sim&) = delete;
 
 private:
     uint8_t on_transfer(uint8_t out);

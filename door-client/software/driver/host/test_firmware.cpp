@@ -3,6 +3,7 @@
 // RS-485 bus.
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstring>
 #include <iostream>
 #include <source_location>
@@ -30,14 +31,21 @@ void fake_isr_WDT_vect();
 
 namespace {
 
-int failures = 0;
-int checks = 0;
+struct Tally {
+  int failures = 0;
+  int checks = 0;
+};
+
+Tally& tally() {
+  static Tally counts;
+  return counts;
+}
 
 void Check(bool ok, const std::source_location& where = std::source_location::current()) {
-  checks++;
+  tally().checks++;
   if (!ok) {
     std::cout << where.file_name() << ':' << where.line() << ": FAILED\n";
-    failures++;
+    tally().failures++;
   }
 }
 
@@ -72,7 +80,7 @@ std::vector<Sent> SentPackets(size_t from = 0) {
   for (size_t i = from; i < board().tx.size(); i++) {
     if (decoder.Push(board().tx[i], &p) == FrameStatus::Ok) {
       const Message& m = p.Msg();
-      out.push_back({p.TransID(), p.SrcAddr(), p.DestAddr(), p.Func(), Bytes(m.payload, m.payload + m.length)});
+      out.emplace_back(p.TransID(), p.SrcAddr(), p.DestAddr(), p.Func(), Bytes(m.payload, m.payload + m.length));
     }
   }
   return out;
@@ -98,13 +106,13 @@ Adafruit_NeoPixel* RingOnPin(uint8_t pin) {
 
 class MainScenario {
  public:
-  void Loop(int times = 1) {
+  void Loop(int times = 1) const {
     for (int i = 0; i < times; i++) {
       loop();
     }
   }
 
-  void Wait(unsigned long ms) {
+  void Wait(unsigned long ms) const {
     board().now_ms += ms;
     Loop();
   }
@@ -127,7 +135,7 @@ class MainScenario {
   }
 
   // The server acknowledges the client's outstanding packet.
-  void Acknowledge() {
+  void Acknowledge() const {
     std::vector<Sent> sent = SentPackets();
     uint8_t id = sent.empty() ? 0 : sent.back().transID;
     fake_arduino::receive(ServerFrame(id, 0x09, F_ACK));
@@ -157,8 +165,8 @@ void TestStartUp(fake_arduino::pn532_sim& reader) {
   Check(!board().tones.empty());
   std::vector<Sent> sent = SentPackets();
   Check(sent.size() == 1 && sent[0].function == F_CLIENT_START && sent[0].src == 0x09 && sent[0].dest == ADDR_MASTER);
-  SoftwareSerial* lcd = PortOnTx(LCD_SERIAL_TX);
-  Check(lcd != nullptr && lcd->output.find("Initializing...") != std::string::npos);
+  const SoftwareSerial* lcd = PortOnTx(LCD_SERIAL_TX);
+  Check(lcd != nullptr && lcd->output.contains("Initializing..."));
   Check(RingOnPin(RING_PIN) != nullptr && RingOnPin(RING_PIN)->begun);
 }
 
@@ -212,8 +220,8 @@ void TestServerCommands(MainScenario& client) {
   lcd->output.clear();
   const std::string text = "Welcome to      MakeICT!";
   client.Server(F_SET_LCD, Bytes(text.begin(), text.end()));
-  Check(lcd->output.find("Welcome to      ") != std::string::npos);
-  Check(lcd->output.find("MakeICT!") != std::string::npos);
+  Check(lcd->output.contains("Welcome to      "));
+  Check(lcd->output.contains("MakeICT!"));
   client.Server(F_DENY_CARD);
   client.Server(0x77);  // unknown function: acknowledged, then ignored
 }
@@ -249,7 +257,7 @@ void TestBadFrames(MainScenario& client) {
   size_t before = board().tx.size();
   Bytes good = ServerFrame(client.NextID(), 0x09, F_HEARTBEAT);
   Bytes crc = good;
-  crc[crc.size() - 2] ^= 0x01;
+  crc[crc.size() - 2] = std::to_integer<uint8_t>(std::byte{crc[crc.size() - 2]} ^ std::byte{0x01});
   Bytes length = ServerFrame(client.transID_, 0x09, F_HEARTBEAT, {1, 2, 3});
   length[5] = 9;
   Bytes overflow = {B_START};
@@ -295,7 +303,7 @@ void TestInputs(MainScenario& client) {
   Check(sent.back().function == F_DOOR_BELL && sent.back().payload == Bytes{1});
   client.Wait(300);
   Check(board().tones.size() > tones);
-  Check(PortOnTx(LCD_SERIAL_TX)->output.find("You rang?") != std::string::npos);
+  Check(PortOnTx(LCD_SERIAL_TX)->output.contains("You rang?"));
   client.Acknowledge();
 }
 
@@ -318,7 +326,11 @@ void TestCardReads(MainScenario& client, fake_arduino::pn532_sim& reader) {
   reader.alive = false;
   reader.revive_after_writes = 5;
   int resets = 0;
-  board().on_delay = [&resets](unsigned long ms) { resets += ms == 100; };
+  board().on_delay = [&resets](unsigned long ms) {
+    if (ms == 100) {
+      resets++;
+    }
+  };
   client.Wait(1200);
   board().on_delay = nullptr;
   Check(resets == 2);  // the hard reset on the third attempt: reset pin low, then high
@@ -328,7 +340,7 @@ void TestCardReads(MainScenario& client, fake_arduino::pn532_sim& reader) {
 
 void TestLostServer(MainScenario& client) {
   client.Wait(HEARTBEAT_TIMEOUT + 1000);
-  Check(PortOnTx(LCD_SERIAL_TX)->output.find("Lost Contact") != std::string::npos);
+  Check(PortOnTx(LCD_SERIAL_TX)->output.contains("Lost Contact"));
   size_t before = board().tx.size();
   client.Server(F_HEARTBEAT);  // contact again: the client says it (re)started
   std::vector<Sent> sent = SentPackets(before);
@@ -376,9 +388,13 @@ void TestRs485Collisions() {
   int written = 0;
   board().echo = false;
   board().on_delay = [&written](unsigned long ms) {
-    if (ms == 20 && written++ % 2 == 1) {
+    if (ms != 20) {
+      return;
+    }
+    if (written % 2 == 1) {
       fake_arduino::receive({B_START, 1, 9, 3, B_STOP});
     }
+    written++;
   };
   Check(bus.Send(data.data(), 3) == ERR_COLLISION);
   board().rx.clear();
@@ -424,10 +440,10 @@ void TestLcdWrapping() {
   port->output.clear();
   lcd.Print("0123456789abcdefXYZ and more text past the 32 characters");
   const std::string& out = port->output;
-  size_t second_line = out.find("\xFE\x45\x40", 0, 3);
+  size_t second_line = out.find("\x{FE}\x{45}\x{40}", 0, 3);
   Check(second_line != std::string::npos);  // cursor moved to the second line (0x40)
   Check(out.find("0123456789abcdef") < second_line && out.find("XYZ") > second_line);
-  Check(out.find("past") == std::string::npos);  // cut at 32 characters
+  Check(!out.contains("past"));  // cut at 32 characters
 }
 
 }  // namespace
@@ -448,10 +464,10 @@ int main() {
   TestRs485Collisions();
   TestSuperSerialRetries();
   TestLcdWrapping();
-  if (failures != 0) {
-    std::cout << failures << " of " << checks << " check(s) failed\n";
+  if (tally().failures != 0) {
+    std::cout << tally().failures << " of " << tally().checks << " check(s) failed\n";
     return 1;
   }
-  std::cout << "all " << checks << " firmware checks passed\n";
+  std::cout << "all " << tally().checks << " firmware checks passed\n";
   return 0;
 }
