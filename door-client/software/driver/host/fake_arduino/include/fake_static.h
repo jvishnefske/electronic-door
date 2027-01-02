@@ -3,22 +3,15 @@
 #ifndef FAKE_ARDUINO_STATIC_H
 #define FAKE_ARDUINO_STATIC_H
 
-namespace fake_arduino {
+#include <memory>
 
-template <typename T>
-union never_destroyed {
-    T value;
-    never_destroyed() : value() {}
-    ~never_destroyed() {}
-    never_destroyed(const never_destroyed&) = delete;
-    never_destroyed& operator=(const never_destroyed&) = delete;
-};
+namespace fake_arduino {
 
 // The one T of the host build, for the life of the process.
 template <typename T>
 T& the() {
-    static never_destroyed<T> holder;
-    return holder.value;
+    static T* const instance = std::construct_at(std::allocator<T>{}.allocate(1));
+    return *instance;
 }
 
 }  // namespace fake_arduino
