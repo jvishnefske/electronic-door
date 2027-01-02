@@ -200,6 +200,7 @@ void SPIClass::setClockDivider(uint8_t divider) {
     clock_divider = divider;
 }
 
-uint8_t SPIClass::transfer(uint8_t data) const {
+uint8_t SPIClass::transfer(uint8_t data) {
+    transfers++;
     return board().spi_device ? board().spi_device(data) : 0;
 }
