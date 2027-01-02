@@ -4,16 +4,16 @@
 
 #include <stdint.h>
 
-#include <algorithm>
 #include <vector>
+
+#include "fake_static.h"
 
 class Adafruit_NeoPixel;
 
 namespace fake_arduino {
 // Every pixel strip that exists, so a test can look at the status ring.
 inline std::vector<Adafruit_NeoPixel*>& neopixels() {
-    static auto* strips = new std::vector<Adafruit_NeoPixel*>;
-    return *strips;
+    return the<std::vector<Adafruit_NeoPixel*>>();
 }
 }  // namespace fake_arduino
 
@@ -27,8 +27,7 @@ public:
         fake_arduino::neopixels().push_back(this);
     }
     ~Adafruit_NeoPixel() {
-        auto& strips = fake_arduino::neopixels();
-        strips.erase(std::remove(strips.begin(), strips.end(), this), strips.end());
+        std::erase(fake_arduino::neopixels(), this);
     }
     Adafruit_NeoPixel(const Adafruit_NeoPixel&) = delete;
     Adafruit_NeoPixel& operator=(const Adafruit_NeoPixel&) = delete;

@@ -10,21 +10,11 @@
 #include "PN532.h"
 #include "PN532_SPI.h"
 #include "SPI.h"
+#include "check.h"
 #include "fake_arduino.h"
 #include "pn532_sim.h"
 
 namespace {
-
-int failures = 0;
-int checks = 0;
-
-void Check(bool ok, const std::source_location& where = std::source_location::current()) {
-  checks++;
-  if (!ok) {
-    std::cout << where.file_name() << ':' << where.line() << ": FAILED\n";
-    failures++;
-  }
-}
 
 using Bytes = std::vector<uint8_t>;
 constexpr uint8_t kChipSelect = 10;
@@ -65,14 +55,26 @@ void TestNdefUri() {
   Check(card.classic_blocks.empty());
 }
 
+// A damaged ACK or response frame fails the command; the next one works again.
+void TestDamagedFrames() {
+  fake_arduino::reset();
+  fake_arduino::pn532_sim card(kChipSelect);
+  PN532_SPI spi(SPI, kChipSelect);
+  PN532 nfc(spi);
+  nfc.begin();
+  Check(nfc.getFirmwareVersion() != 0);
+  card.corrupt_ack = true;
+  Check(nfc.getFirmwareVersion() == 0);
+  Check(!card.corrupt_ack && nfc.getFirmwareVersion() != 0);
+  card.corrupt_response = true;
+  Check(nfc.getFirmwareVersion() == 0);
+  Check(!card.corrupt_response && nfc.getFirmwareVersion() != 0);
+}
+
 }  // namespace
 
 int main() {
   TestNdefUri();
-  if (failures != 0) {
-    std::cout << failures << " of " << checks << " check(s) failed\n";
-    return 1;
-  }
-  std::cout << "all " << checks << " NDEF checks passed\n";
-  return 0;
+  TestDamagedFrames();
+  return Report("NDEF");
 }

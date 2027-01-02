@@ -36,6 +36,8 @@ struct board_state {
     // SPI: the device sees every byte, and chip-select changes on the pins it watches.
     std::function<uint8_t(uint8_t)> spi_device;
     std::function<void(uint8_t pin, uint8_t level)> on_digital_write;
+
+    uint8_t wdtcsr = 0;  // avr WDTCSR, the watchdog control register
 };
 
 board_state& board();

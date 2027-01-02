@@ -3,14 +3,15 @@
 // round trip unchanged.
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "fuzz_common.h"
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   FrameDecoder decoder;
   Packet packet;
-  for (size_t i = 0; i < size; i++) {
-    FrameStatus status = decoder.Push(data[i], &packet);
+  for (uint8_t byte : std::span(data, size)) {
+    FrameStatus status = decoder.Push(byte, &packet);
     if (status == FrameStatus::Ok) {
       FuzzCheck(packet.MsgLength() <= MAX_PAYLOAD_SIZE);
       FuzzCheck(packet.Size() <= MAX_PACKET_SIZE);

@@ -4,6 +4,7 @@
 #include "fake_arduino.h"
 
 #include <algorithm>
+#include <cstddef>
 
 namespace fake_arduino {
 
@@ -55,8 +56,9 @@ void pn532_sim::on_chip_select(uint8_t pin, uint8_t level) {
         return;
     }
     selected_ = false;
-    if (operation_ == kDataWrite && !alive && revive_after_writes > 0 && --revive_after_writes == 0) {
-        alive = true;
+    if (operation_ == kDataWrite && !alive && revive_after_writes > 0) {
+        revive_after_writes--;
+        alive = revive_after_writes == 0;
     }
     if (operation_ == kDataWrite && alive) {
         // 00 00 FF LEN LCS D4 cmd params... DCS 00
@@ -117,7 +119,7 @@ void pn532_sim::run_command(const std::vector<uint8_t>& data) {
     }
     uint8_t command = data[0];
     commands.push_back(command);
-    std::vector<uint8_t> reply = {static_cast<uint8_t>(command + 1)};
+    std::vector reply = {static_cast<uint8_t>(command + 1)};
     switch (command) {
     case 0x02:  // GetFirmwareVersion: IC, Ver, Rev, Support
         reply.insert(reply.end(), {0x32, 0x01, 0x06, 0x07});
@@ -147,7 +149,8 @@ void pn532_sim::run_command(const std::vector<uint8_t>& data) {
     }
     response_ = frame(reply);
     if (corrupt_response) {
-        response_[response_.size() - 2] ^= 0xFF;
+        uint8_t& checksum = response_[response_.size() - 2];
+        checksum = std::to_integer<uint8_t>(~std::byte{checksum});
         corrupt_response = false;
     }
 }

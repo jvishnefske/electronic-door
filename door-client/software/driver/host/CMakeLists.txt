@@ -7,7 +7,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(door_client_host CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -79,6 +79,10 @@ add_executable(firmware_tests test_firmware.cpp fake_arduino/pn532_sim.cpp)
 target_link_libraries(firmware_tests PRIVATE door_firmware)
 add_test(NAME firmware_tests COMMAND firmware_tests)
 
+add_executable(fake_arduino_tests test_fake_arduino.cpp)
+target_link_libraries(fake_arduino_tests PRIVATE door_firmware)
+add_test(NAME fake_arduino_tests COMMAND fake_arduino_tests)
+
 add_executable(ndef_tests test_ndef.cpp fake_arduino/pn532_sim.cpp)
 target_link_libraries(ndef_tests PRIVATE door_firmware)
 add_test(NAME ndef_tests COMMAND ndef_tests)
@@ -107,4 +111,25 @@ if(DOOR_FUZZ)
     target_compile_options(${target} PRIVATE -fsanitize=fuzzer)
     target_link_options(${target} PRIVATE -fsanitize=fuzzer)
   endforeach()
+else()
+  # Without libFuzzer, each target is linked with fuzz/replay_main.cpp and replays its seeds as a
+  # test, so the seeds and the targets' oracles are checked (and measured) on every host build.
+  foreach(target fuzz_frame_decoder fuzz_packet_roundtrip fuzz_messages)
+    add_executable(${target}_replay ${FUZZ_DIR}/${target}.cpp ${FUZZ_DIR}/replay_main.cpp)
+    target_link_libraries(${target}_replay PRIVATE door_protocol)
+    add_test(NAME ${target}_seeds COMMAND ${target}_replay ${FUZZ_DIR}/seeds/${target})
+  endforeach()
+  # The replay driver's own cases: a single raw file, and its failures on a missing file, text that is
+  # not hex, an odd number of hex digits and a directory with no inputs.
+  set(REPLAY_CASES ${CMAKE_CURRENT_BINARY_DIR}/replay-cases)
+  file(MAKE_DIRECTORY ${REPLAY_CASES}/empty)
+  file(WRITE ${REPLAY_CASES}/raw "raw bytes")
+  file(WRITE ${REPLAY_CASES}/not-hex.hex "zz")
+  file(WRITE ${REPLAY_CASES}/odd.hex "7e 0")
+  add_test(NAME replay_raw_file COMMAND fuzz_frame_decoder_replay ${REPLAY_CASES}/raw)
+  add_test(NAME replay_missing_file COMMAND fuzz_frame_decoder_replay ${REPLAY_CASES}/missing)
+  add_test(NAME replay_not_hex COMMAND fuzz_frame_decoder_replay ${REPLAY_CASES}/not-hex.hex)
+  add_test(NAME replay_odd_hex COMMAND fuzz_frame_decoder_replay ${REPLAY_CASES}/odd.hex)
+  add_test(NAME replay_no_inputs COMMAND fuzz_frame_decoder_replay ${REPLAY_CASES}/empty)
+  set_tests_properties(replay_missing_file replay_not_hex replay_odd_hex replay_no_inputs PROPERTIES WILL_FAIL TRUE)
 endif()

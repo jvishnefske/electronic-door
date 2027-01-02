@@ -1,26 +1,35 @@
 // Host stand-ins for the Arduino core calls the door client makes (see fake_arduino.h).
 #include "fake_arduino.h"
 
-#include <stdio.h>
-
+#include <cstddef>
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "Arduino.h"
 #include "EEPROM.h"
 #include "SPI.h"
 #include "avr/wdt.h"
+#include "fake_static.h"
 
 namespace fake_arduino {
 
 board_state& board() {
-    static auto* state = new board_state;  // never destroyed: global firmware objects outlive main()
-    return *state;
+    return the<board_state>();
 }
 
 void reset() {
     board() = board_state{};
     EEPROM = EEPROMClass{};
     SPI = SPIClass{};
+}
+
+HardwareSerial& serial_port() {
+    return the<HardwareSerial>();
+}
+
+uint8_t& watchdog_control_register() {
+    return board().wdtcsr;
 }
 
 void receive(const std::vector<uint8_t>& bytes) {
@@ -31,14 +40,9 @@ void receive(const std::vector<uint8_t>& bytes) {
 
 using fake_arduino::board;
 
-HardwareSerial Serial;
-EEPROMClass EEPROM;
-SPIClass SPI;
-uint8_t WDTCSR = 0;
-
 void pinMode(uint8_t pin, uint8_t mode) {
     board().pin_mode[pin] = mode;
-    if (mode == INPUT_PULLUP && board().pin_level.count(pin) == 0) {
+    if (mode == INPUT_PULLUP && !board().pin_level.contains(pin)) {
         board().pin_level[pin] = HIGH;
     }
 }
@@ -91,15 +95,19 @@ void wdt_reset() {
 }
 
 // Print
-size_t Print::write(const uint8_t* data, size_t n) {
-    for (size_t i = 0; i < n; i++) {
-        write(data[i]);
+size_t Print::write(std::span<const uint8_t> data) {
+    for (uint8_t b : data) {
+        write(b);
     }
-    return n;
+    return data.size();
 }
 
 size_t Print::print(const char* text) {
-    return write(reinterpret_cast<const uint8_t*>(text), strlen(text));
+    const std::string_view chars(text);
+    for (char c : chars) {
+        write(static_cast<uint8_t>(c));
+    }
+    return chars.size();
 }
 
 size_t Print::print(char c) {
@@ -111,18 +119,14 @@ size_t Print::print(const std::string& text) {
 }
 
 size_t Print::print(unsigned long value, int base) {
-    char text[40];
-    snprintf(text, sizeof(text), base == HEX ? "%lX" : "%lu", value);
-    return print(text);
+    return print(base == HEX ? std::format("{:X}", value) : std::format("{}", value));
 }
 
 size_t Print::print(long value, int base) {
     if (base == HEX) {
         return print(static_cast<unsigned long>(value), base);
     }
-    char text[40];
-    snprintf(text, sizeof(text), "%ld", value);
-    return print(text);
+    return print(std::format("{}", value));
 }
 
 size_t Print::print(unsigned char value, int base) {
@@ -142,15 +146,15 @@ size_t Print::println(const char* text) {
 }
 
 // HardwareSerial (the RS-485 UART)
-void HardwareSerial::begin(unsigned long baud) {
+void HardwareSerial::begin(unsigned long baud) const {
     board().serial_baud = baud;
 }
 
-int HardwareSerial::available() {
+int HardwareSerial::available() const {
     return static_cast<int>(board().rx.size());
 }
 
-int HardwareSerial::read() {
+int HardwareSerial::read() const {
     if (board().rx.empty()) {
         return -1;
     }
@@ -159,7 +163,7 @@ int HardwareSerial::read() {
     return value;
 }
 
-size_t HardwareSerial::readBytes(uint8_t* buffer, size_t length) {
+size_t HardwareSerial::readBytes(uint8_t* buffer, size_t length) const {
     size_t n = 0;
     while (n < length && !board().rx.empty()) {
         buffer[n++] = static_cast<uint8_t>(read());
@@ -170,7 +174,7 @@ size_t HardwareSerial::readBytes(uint8_t* buffer, size_t length) {
 size_t HardwareSerial::write(uint8_t b) {
     board().tx.push_back(b);
     if (board().echo) {
-        board().rx.push_back(board().echo_corrupt ? static_cast<uint8_t>(~b) : b);
+        board().rx.push_back(board().echo_corrupt ? std::to_integer<uint8_t>(~std::byte{b}) : b);
     }
     return 1;
 }
@@ -196,6 +200,6 @@ void SPIClass::setClockDivider(uint8_t divider) {
     clock_divider = divider;
 }
 
-uint8_t SPIClass::transfer(uint8_t data) {
+uint8_t SPIClass::transfer(uint8_t data) const {
     return board().spi_device ? board().spi_device(data) : 0;
 }
