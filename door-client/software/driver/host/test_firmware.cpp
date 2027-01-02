@@ -14,6 +14,7 @@
 #include "SPI.h"
 #include "avr/wdt.h"
 #include "SoftwareSerial.h"
+#include "check.h"
 #include "fake_arduino.h"
 #include "framing.h"
 #include "lcd.h"
@@ -30,24 +31,6 @@ void loop();
 void fake_isr_WDT_vect();
 
 namespace {
-
-struct Tally {
-  int failures = 0;
-  int checks = 0;
-};
-
-Tally& tally() {
-  static Tally counts;
-  return counts;
-}
-
-void Check(bool ok, const std::source_location& where = std::source_location::current()) {
-  tally().checks++;
-  if (!ok) {
-    std::cout << where.file_name() << ':' << where.line() << ": FAILED\n";
-    tally().failures++;
-  }
-}
 
 using Bytes = std::vector<uint8_t>;
 using fake_arduino::board;
@@ -464,10 +447,5 @@ int main() {
   TestRs485Collisions();
   TestSuperSerialRetries();
   TestLcdWrapping();
-  if (tally().failures != 0) {
-    std::cout << tally().failures << " of " << tally().checks << " check(s) failed\n";
-    return 1;
-  }
-  std::cout << "all " << tally().checks << " firmware checks passed\n";
-  return 0;
+  return Report("firmware");
 }
